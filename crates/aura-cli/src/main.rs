@@ -32,15 +32,15 @@ fn main() -> ExitCode {
 fn run() -> Result<i32> {
     let cli = Cli::parse();
 
-    // Startup banner (stderr, so stdout stays clean for JSON/piping).
-    eprintln!("aura - {}", env!("CARGO_PKG_VERSION"));
-
     if cli.list_rules {
         for rule in analysis::rules::all_rules() {
             println!("{:<32} {}", rule.id(), rule.description());
         }
         return Ok(0);
     }
+
+    // Startup banner (stderr, so stdout stays clean for JSON/piping).
+    eprintln!("aura - {}", env!("CARGO_PKG_VERSION"));
 
     let min_severity: Severity = cli
         .min_severity
