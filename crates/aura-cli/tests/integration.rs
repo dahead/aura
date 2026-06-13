@@ -172,6 +172,16 @@ fn min_severity_filters_lower_findings() {
 }
 
 #[test]
+fn fail_on_overrides_exit_policy() {
+    // insecure_source has Medium/Low only (default exit 1).
+    let f = fixture("insecure_source.PKGBUILD");
+    let (_, code) = run(&["--format", "json", "--fail-on", "high", &f]);
+    assert_eq!(code, 0, "no high+ finding -> exit 0");
+    let (_, code) = run(&["--format", "json", "--fail-on", "medium", &f]);
+    assert_eq!(code, 2, "medium finding reaches threshold -> exit 2");
+}
+
+#[test]
 fn list_rules_prints_catalog() {
     let (stdout, code) = run(&["--list-rules"]);
     assert!(stdout.contains("rce/pipe-to-shell"));

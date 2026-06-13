@@ -31,6 +31,11 @@ pub struct Cli {
     #[arg(long, value_name = "LEVEL", default_value = "info")]
     pub min_severity: String,
 
+    /// Override the exit-code policy: exit 2 if any finding reaches this
+    /// severity, otherwise 0 (info, low, medium, high, critical).
+    #[arg(long, value_name = "LEVEL")]
+    pub fail_on: Option<String>,
+
     /// Disable colored output.
     #[arg(long)]
     pub no_color: bool,

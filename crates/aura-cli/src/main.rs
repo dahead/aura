@@ -73,7 +73,18 @@ fn run() -> Result<i32> {
     let rendered = report::render(&report, format, min_severity, use_color);
     println!("{rendered}");
 
-    Ok(report.exit_code())
+    let code = match &cli.fail_on {
+        Some(level) => {
+            let threshold: Severity = level.parse().map_err(|e: String| anyhow::anyhow!(e))?;
+            if report.highest_severity.is_some_and(|h| h >= threshold) {
+                2
+            } else {
+                0
+            }
+        }
+        None => report.exit_code(),
+    };
+    Ok(code)
 }
 
 /// Diff mode: compare the AUR package against its previous version.
