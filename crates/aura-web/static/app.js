@@ -44,7 +44,10 @@ function initInputs() {
   $("scan").addEventListener("click", doScan);
 }
 
+const ARCHIVE_RE = /\.(tgz|tar\.gz|tar\.zst|tar\.xz|pkg\.tar\.zst|pkg\.tar\.xz)$/i;
+
 function readFile(file) {
+  if (ARCHIVE_RE.test(file.name)) { scanArchive(file); return; }
   const r = new FileReader();
   r.onload = () => {
     $("pkgbuild").value = r.result;
@@ -54,10 +57,18 @@ function readFile(file) {
   r.readAsText(file);
 }
 
+function scanArchive(file) {
+  const r = new FileReader();
+  r.onload = () => postScan("/api/scan/archive", {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: r.result,
+  });
+  r.readAsArrayBuffer(file);
+}
+
 /* ---- scanning ---- */
 async function doScan() {
-  const btn = $("scan");
-  const results = $("results");
   const name = $("pkgname").value.trim();
   const url = $("url").value.trim();
   const pkgbuild = $("pkgbuild").value;
@@ -68,13 +79,20 @@ async function doScan() {
   else if (pkgbuild.trim()) { endpoint = "/api/scan"; body = { pkgbuild }; }
   else { showError("Please paste a PKGBUILD, drop a file, or enter a URL / package name."); return; }
 
-  btn.disabled = true; btn.textContent = "Scanning…"; results.innerHTML = "";
+  await postScan(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+// Shared request + render path for all scan endpoints.
+async function postScan(endpoint, fetchOpts) {
+  const btn = $("scan");
+  btn.disabled = true; btn.textContent = "Scanning…";
+  $("results").innerHTML = "";
   try {
-    const resp = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    const resp = await fetch(endpoint, fetchOpts);
     const data = await resp.json();
     if (!resp.ok) { showError(data.error || resp.statusText); return; }
     lastData = data;
@@ -100,7 +118,7 @@ function verdict(report) {
 }
 
 function render() {
-  const { report, pkgbuild } = lastData;
+  const { report } = lastData;
   const results = $("results");
 
   if (!report.findings.length) {
@@ -142,14 +160,10 @@ function render() {
   });
 
   renderFiltered();
-  // store source text for filtered rendering
-  $("code").dataset.ready = "1";
-  window.__pkgbuild = pkgbuild;
 }
 
 function renderFiltered() {
-  const { report } = lastData;
-  const pkgbuild = window.__pkgbuild || "";
+  const { report, pkgbuild } = lastData;
   const min = RANK[$("minsev").value];
   const shown = report.findings.filter((f) => RANK[f.severity] >= min);
 

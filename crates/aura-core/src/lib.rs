@@ -8,6 +8,7 @@
 //! regex/heuristics — so analyzing untrusted input is safe.
 
 pub mod analysis;
+pub mod archive;
 pub mod diff;
 pub mod input;
 pub mod parser;

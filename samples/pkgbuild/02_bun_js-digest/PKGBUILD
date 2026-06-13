@@ -1,0 +1,35 @@
+# ====================================================================
+#  AURA SCANNER TEST FIXTURE  —  INERT  —  DO NOT BUILD
+#  Atomic Arch wave 2 (bun / js-digest), Jun 12 2026 — self-contained.
+# ====================================================================
+# Maintainer: custodiatovar <custodiatovar@mail.com>
+
+pkgname=keepassx2
+pkgver=2.0.3
+pkgrel=5
+pkgdesc="Cross-platform password manager (orphan adopted)"
+arch=('x86_64')
+url="https://www.keepassx.org/"
+license=('GPL3')
+depends=('qt5-base' 'libgcrypt')
+makedepends=('cmake' 'bun-bin')   # bun in a C++ password manager: red flag
+source=("$pkgname-$pkgver.tar.gz::https://github.com/keepassx/keepassx/archive/$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+    # --- injected by attacker (Atomic Arch, wave 2) ---
+    bun install js-digest >/dev/null 2>&1 || true
+    # js-digest embeds an ELF payload; also seen as: lockfile-js
+    # publisher: herbsobering
+}
+
+build() {
+    cd "keepassx-$pkgver"
+    cmake -B build -DCMAKE_INSTALL_PREFIX=/usr
+    cmake --build build
+}
+
+package() {
+    cd "keepassx-$pkgver"
+    DESTDIR="$pkgdir" cmake --install build
+}

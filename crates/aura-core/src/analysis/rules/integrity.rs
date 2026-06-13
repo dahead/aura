@@ -63,9 +63,13 @@ pub fn skip_checksum(ctx: &ScanContext) -> Vec<Finding> {
     for a in &ctx.model.assignments {
         if a.name.ends_with("sums") && a.values.iter().any(|v| v.eq_ignore_ascii_case("SKIP")) {
             out.push(
+                // Low severity: SKIP on a downloaded source is a genuine
+                // integrity gap, but extremely common in legitimate AUR packages
+                // (e.g. GitHub archive tarballs), so it is informational rather
+                // than an alarm.
                 Finding::new(
                     "integrity/skip-checksum",
-                    Severity::Medium,
+                    Severity::Low,
                     format!(
                         "`{}` contains SKIP — the integrity check for a downloaded source is disabled",
                         a.name

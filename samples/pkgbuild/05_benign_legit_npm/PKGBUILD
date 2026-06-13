@@ -1,0 +1,30 @@
+# ====================================================================
+#  AURA SCANNER TEST FIXTURE  —  TRUE NEGATIVE  —  must NOT trigger
+#  Legitimate Electron app. npm in build() is expected and normal.
+# ====================================================================
+# Maintainer: Some Realperson <real@example.com>
+
+pkgname=joplin-desktop
+pkgver=2.14.20
+pkgrel=1
+pkgdesc="Note-taking and to-do application (Electron)"
+arch=('x86_64')
+url="https://joplinapp.org"
+license=('AGPL3')
+depends=('electron')
+makedepends=('npm' 'nodejs' 'yarn')
+source=("$pkgname-$pkgver.tar.gz::https://github.com/laurent22/joplin/archive/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+    cd "joplin-$pkgver"
+    # legitimate: this IS a node project, deps come from its own package.json
+    npm ci
+    npm run dist
+}
+
+package() {
+    cd "joplin-$pkgver"
+    install -Dm644 "build/joplin.desktop" "$pkgdir/usr/share/applications/joplin.desktop"
+    install -Dm755 "dist/joplin" "$pkgdir/usr/bin/joplin"
+}

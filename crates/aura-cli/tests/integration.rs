@@ -91,6 +91,18 @@ fn supplychain_runtime_install_in_install_hook_is_critical() {
 }
 
 #[test]
+fn targz_archive_is_scanned_including_install() {
+    // The archive bundles PKGBUILD + cpuset-deps.install (with `bun add`).
+    let (stdout, code) = run(&["--format", "json", &fixture("cpuset.tar.gz")]);
+    assert!(
+        stdout.contains("supplychain/runtime-package-install"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("\"severity\": \"critical\""), "{stdout}");
+    assert_eq!(code, 2);
+}
+
+#[test]
 fn stdin_input_matches_file_input() {
     let content = std::fs::read_to_string(fixture("malicious_rce.PKGBUILD")).unwrap();
 

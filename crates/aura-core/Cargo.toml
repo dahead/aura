@@ -6,9 +6,13 @@ description = "Security analysis engine for Arch Linux AUR PKGBUILDs"
 
 [dependencies]
 anyhow.workspace = true
+flate2 = "1.1.9"
 regex.workspace = true
 serde.workspace = true
 similar.workspace = true
+tar = "0.4.46"
 tree-sitter.workspace = true
 tree-sitter-bash.workspace = true
 ureq.workspace = true
+xz2 = "0.1.7"
+zstd = "0.13.3"

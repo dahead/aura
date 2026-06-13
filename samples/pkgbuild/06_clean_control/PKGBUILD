@@ -1,0 +1,27 @@
+# ====================================================================
+#  AURA SCANNER TEST FIXTURE  —  TRUE NEGATIVE  —  must NOT trigger
+#  Plain, clean C package.
+# ====================================================================
+# Maintainer: Some Realperson <real@example.com>
+
+pkgname=hello
+pkgver=2.12.1
+pkgrel=1
+pkgdesc="The GNU hello program"
+arch=('x86_64')
+url="https://www.gnu.org/software/hello/"
+license=('GPL3')
+depends=('glibc')
+source=("https://ftp.gnu.org/gnu/hello/hello-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+    cd "hello-$pkgver"
+    ./configure --prefix=/usr
+    make
+}
+
+package() {
+    cd "hello-$pkgver"
+    make DESTDIR="$pkgdir" install
+}

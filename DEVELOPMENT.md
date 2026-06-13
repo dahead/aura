@@ -9,11 +9,12 @@ The project is a Cargo workspace with three crates:
 ```
 crates/
   aura-core/   library — the analysis engine, reused by both front-ends
-    src/input/     sources: local, AUR download (ureq), stdin
+    src/input/     sources: local (file/dir/archive), AUR download (ureq), stdin
     src/parser/    tree-sitter-bash → PkgModel (variables, functions, commands)
     src/analysis/  Rule trait + rule catalog + engine + severities
+    src/archive.rs tar.gz/.zst/.xz extraction (PKGBUILD + install scripts), bounded
     src/diff/      AUR git comparison: added lines + change heuristics (similar)
-    src/lib.rs     re-exports + the `scan()` convenience function
+    src/lib.rs     re-exports + `scan()` / `archive::scan_archive()` helpers
   aura-cli/    binary `aura` — CLI front-end (cli args, human/json report)
     tests/         integration tests + fixtures
   aura-web/    binary `aura-web` — axum HTTP server + web UI
@@ -56,15 +57,21 @@ annotated source uniformly; the shared `Report` type and the CLI are unchanged):
 - `GET /` and other paths → embedded UI assets (`rust-embed` + `mime_guess`;
   embedded in release builds, read from `static/` in debug builds).
 - `POST /api/scan` — `{"pkgbuild": "…"}`
-- `POST /api/scan/aur` — `{"name": "…"}`
+- `POST /api/scan/aur` — `{"name": "…"}`; fetches the AUR **snapshot tarball**
+  (PKGBUILD + all install scripts), falling back to the plain PKGBUILD + single
+  `install=` reference on failure.
 - `POST /api/scan/url` — `{"url": "<https url>"}`; AUR package URLs are routed
   through the AUR fetch, otherwise the URL is fetched directly.
+- `POST /api/scan/archive` — raw archive bytes (`application/octet-stream`);
+  16 MiB body limit (route-local), extracted via `aura_core::archive`.
 
-Hardening: blocking work (parsing, AUR/URL fetch) runs in `spawn_blocking`;
-middleware enforces a 1 MiB body limit, a per-request timeout, and a concurrency
-cap; the URL fetch (`src/fetch.rs`) is **https-only + host-allowlist** (override
-via `AURA_WEB_URL_ALLOWLIST`), with redirects disabled and size/time caps to
-prevent SSRF. Per-IP rate limiting and TLS are expected from a reverse proxy.
+Hardening: blocking work (parsing, AUR/URL fetch, archive extraction) runs in
+`spawn_blocking`; middleware enforces a 1 MiB body limit (16 MiB for archive
+uploads), a per-request timeout, and a concurrency cap; archive extraction is
+bounded (per-file/total-decompressed/entry-count caps in `src/archive.rs`); the
+URL fetch (`src/fetch.rs`) is **https-only + host-allowlist** (override via
+`AURA_WEB_URL_ALLOWLIST`), with redirects disabled and size/time caps to prevent
+SSRF. Per-IP rate limiting and TLS are expected from a reverse proxy.
 The web app deliberately does not expose `--diff` (cloning AUR git per request is
 a resource/abuse vector to add later behind rate limiting).
 
@@ -75,12 +82,13 @@ cargo test                 # whole workspace
 cargo clippy --all-targets
 ```
 
-- `aura-core`: unit tests for the parser, severities, and diff logic
-  (`added_lines`, `analyze_changes`) — offline.
+- `aura-core`: unit tests for the parser, severities, diff logic
+  (`added_lines`, `analyze_changes`), and archive extraction (in-memory tarball,
+  oversized-entry cap) — offline.
 - `aura-cli`: integration tests (`crates/aura-cli/tests/integration.rs`) run the
   binary against fixture PKGBUILDs in `tests/fixtures/` (one clean fixture plus
-  one per attack category, including `cpuset/` as a reproduction of the 2025 AUR
-  incident).
+  one per attack category, `cpuset/` as a reproduction of the 2025 AUR incident,
+  and `cpuset.tar.gz` for the archive path).
 - `aura-web`: `fetch.rs` SSRF-policy unit tests (offline) and handler tests via
   axum `oneshot` (envelope shape, supplychain detection, URL rejection, asset
   serving).
