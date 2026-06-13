@@ -103,6 +103,39 @@ fn targz_archive_is_scanned_including_install() {
 }
 
 #[test]
+fn sample_corpus_matches_expected_verdicts() {
+    // Optional corpus under <repo>/samples/zst; skip gracefully if absent.
+    let dir = format!("{}/../../samples/zst", env!("CARGO_MANIFEST_DIR"));
+    if !std::path::Path::new(&dir).is_dir() {
+        return;
+    }
+    let bad = [
+        "alvr-streamer.tar.gz",
+        "keepassx2.tar.xz",
+        "premake-git.tar.zst",
+        "harmless-looking-tool.tar.xz",
+    ];
+    let good = ["joplin-desktop.tar.gz", "hello.tar.zst"];
+
+    for f in bad {
+        let p = format!("{dir}/{f}");
+        if !std::path::Path::new(&p).exists() {
+            continue;
+        }
+        let (_, code) = run(&["--format", "json", &p]);
+        assert_eq!(code, 2, "{f} should be flagged dangerous (exit 2)");
+    }
+    for f in good {
+        let p = format!("{dir}/{f}");
+        if !std::path::Path::new(&p).exists() {
+            continue;
+        }
+        let (_, code) = run(&["--format", "json", &p]);
+        assert_eq!(code, 0, "{f} must be clean (exit 0)");
+    }
+}
+
+#[test]
 fn stdin_input_matches_file_input() {
     let content = std::fs::read_to_string(fixture("malicious_rce.PKGBUILD")).unwrap();
 
