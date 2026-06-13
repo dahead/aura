@@ -2,6 +2,7 @@
 
 mod exfil;
 mod integrity;
+mod persistence;
 mod privilege;
 mod rce;
 mod supplychain;
@@ -106,6 +107,12 @@ pub fn all_rules() -> Vec<Box<dyn Rule>> {
             "Package contains an install hook (runs as root)",
             privilege::install_hook,
         )),
+        // Persistence
+        Box::new(rule(
+            "persistence/systemd-unit",
+            "Inline auto-restart systemd unit written to a systemd path (persistence)",
+            persistence::systemd_unit,
+        )),
         // Supply chain
         Box::new(rule(
             "supplychain/runtime-package-install",
@@ -130,6 +137,26 @@ pub fn all_rules() -> Vec<Box<dyn Rule>> {
 // Shared helpers for regex- and model-based rules
 // ---------------------------------------------------------------------------
 
+/// Returns the code portion of a Bash line with any trailing comment removed.
+/// A `#` starts a comment only at the start of the line or after whitespace, and
+/// not inside single/double quotes — so URL fragments (`...#commit=`), `${#var}`
+/// and `$#` are preserved while real comments (` # ...`) are stripped.
+pub(crate) fn strip_comment(line: &str) -> &str {
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut prev_ws = true; // start of line counts as preceded-by-whitespace
+    for (i, b) in line.bytes().enumerate() {
+        match b {
+            b'\'' if !in_double => in_single = !in_single,
+            b'"' if !in_single => in_double = !in_double,
+            b'#' if !in_single && !in_double && prev_ws => return &line[..i],
+            _ => {}
+        }
+        prev_ws = b == b' ' || b == b'\t';
+    }
+    line
+}
+
 /// Scans every line of all scripts (PKGBUILD + extra scripts) with `re` and
 /// produces one finding per match. For extra scripts the script name is
 /// appended to the message.
@@ -143,7 +170,7 @@ pub(crate) fn scan_regex(
     let mut out = Vec::new();
     for (script, content) in ctx.all_scripts() {
         for (idx, line) in content.lines().enumerate() {
-            if re.is_match(line) {
+            if re.is_match(strip_comment(line)) {
                 let msg = if script == "PKGBUILD" {
                     message.to_string()
                 } else {
@@ -169,4 +196,29 @@ pub(crate) fn source_assignments<'a>(
         .assignments
         .iter()
         .filter(|a| a.name == "source" || a.name.starts_with("source_"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_comment;
+
+    #[test]
+    fn strips_full_and_trailing_comments() {
+        assert_eq!(strip_comment("# whole line").trim(), "");
+        assert_eq!(strip_comment("make # build it").trim(), "make");
+        assert_eq!(strip_comment("  # indented").trim(), "");
+    }
+
+    #[test]
+    fn preserves_hash_in_url_and_params() {
+        assert_eq!(strip_comment("git+https://x#commit=abc"), "git+https://x#commit=abc");
+        assert_eq!(strip_comment("echo ${#arr}"), "echo ${#arr}");
+        assert_eq!(strip_comment("echo $#"), "echo $#");
+    }
+
+    #[test]
+    fn preserves_hash_inside_quotes() {
+        assert_eq!(strip_comment("echo \"a # b\""), "echo \"a # b\"");
+        assert_eq!(strip_comment("echo 'a # b'"), "echo 'a # b'");
+    }
 }

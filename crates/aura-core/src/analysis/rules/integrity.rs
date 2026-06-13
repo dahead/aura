@@ -26,13 +26,61 @@ fn is_remote_non_vcs(url: &str) -> bool {
             || url.starts_with("ftp://"))
 }
 
+/// Scalar PKGBUILD variables (`pkgname`, `pkgver`, `url`, custom `_*`, …),
+/// longest name first so `$pkgver` is not clobbered inside a longer name.
+fn scalar_vars(ctx: &ScanContext) -> Vec<(String, String)> {
+    let mut vars: Vec<(String, String)> = ctx
+        .model
+        .assignments
+        .iter()
+        .filter(|a| !a.is_array)
+        .filter_map(|a| a.values.first().map(|v| (a.name.clone(), v.clone())))
+        .collect();
+    vars.sort_by_key(|(k, _)| std::cmp::Reverse(k.len()));
+    vars
+}
+
+/// Expands `$name` / `${name}` using the scalar variables, a few passes deep so
+/// that variables referencing other variables (e.g. `url` containing
+/// `$pkgname`) resolve. Unknown variables are left untouched.
+fn expand(value: &str, vars: &[(String, String)]) -> String {
+    let mut s = value.to_string();
+    for _ in 0..3 {
+        let before = s.clone();
+        for (k, v) in vars {
+            s = s.replace(&format!("${{{k}}}"), v).replace(&format!("${k}"), v);
+        }
+        if s == before {
+            break;
+        }
+    }
+    s
+}
+
+/// Whether a source entry is a downloaded (non-VCS) artifact for which a
+/// checksum is meaningful. Uses variable expansion, and falls back to the
+/// `name::` rename convention (which only ever marks a download/VCS) when the
+/// scheme cannot be resolved statically (e.g. `$pkgver` set by a `pkgver()`).
+fn is_downloaded_source(original: &str, vars: &[(String, String)]) -> bool {
+    let expanded = expand(original, vars);
+    let stripped = strip_rename(&expanded);
+    if is_remote_non_vcs(stripped) {
+        return true;
+    }
+    original.contains("::") && !is_vcs(stripped)
+}
+
 pub fn insecure_source_url(ctx: &ScanContext) -> Vec<Finding> {
+    let vars = scalar_vars(ctx);
     let mut out = Vec::new();
     for a in source_assignments(ctx) {
         for value in &a.values {
-            let url = strip_rename(value);
+            let url = expand(value, &vars);
+            let url = strip_rename(&url);
             // Also catch http:// inside git+http://.
-            if url.starts_with("http://") || url.starts_with("git+http://") || url.starts_with("ftp://")
+            if url.starts_with("http://")
+                || url.starts_with("git+http://")
+                || url.starts_with("ftp://")
             {
                 out.push(
                     Finding::new(
@@ -50,10 +98,11 @@ pub fn insecure_source_url(ctx: &ScanContext) -> Vec<Finding> {
 }
 
 pub fn skip_checksum(ctx: &ScanContext) -> Vec<Finding> {
+    let vars = scalar_vars(ctx);
     // Is there a downloaded non-VCS source for which a checksum would make sense?
     let has_remote_tarball = source_assignments(ctx)
         .flat_map(|a| a.values.iter())
-        .any(|v| is_remote_non_vcs(strip_rename(v)));
+        .any(|v| is_downloaded_source(v, &vars));
 
     if !has_remote_tarball {
         return Vec::new();
@@ -83,10 +132,12 @@ pub fn skip_checksum(ctx: &ScanContext) -> Vec<Finding> {
 }
 
 pub fn unpinned_vcs(ctx: &ScanContext) -> Vec<Finding> {
+    let vars = scalar_vars(ctx);
     let mut out = Vec::new();
     for a in source_assignments(ctx) {
         for value in &a.values {
-            let url = strip_rename(value);
+            let url = expand(value, &vars);
+            let url = strip_rename(&url);
             if is_vcs(url) {
                 let pinned = url.contains("#commit=") || url.contains("#tag=");
                 if !pinned {
@@ -106,4 +157,52 @@ pub fn unpinned_vcs(ctx: &ScanContext) -> Vec<Finding> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{ScanContext, analysis, parser};
+
+    fn findings(src: &str) -> Vec<Finding> {
+        let model = parser::parse(src).unwrap();
+        let ctx = ScanContext {
+            source_name: "t".into(),
+            raw: src,
+            model,
+            extra_scripts: Vec::new(),
+        };
+        analysis::analyze(&ctx).findings
+    }
+
+    fn has(src: &str, rule_id: &str) -> bool {
+        findings(src).iter().any(|f| f.rule_id == rule_id)
+    }
+
+    #[test]
+    fn skip_checksum_fires_on_variable_composed_url() {
+        // Scheme hidden in $url + rename, version unresolved — must still count.
+        let src = "pkgname=foo\npkgver=1.0\nurl=\"https://github.com/u/foo\"\nsource=(\"$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz\")\nsha256sums=('SKIP')\n";
+        assert!(has(src, "integrity/skip-checksum"));
+    }
+
+    #[test]
+    fn insecure_url_fires_when_scheme_in_variable() {
+        let src = "pkgname=foo\npkgver=1.0\nurl=\"http://example.com/foo\"\nsource=(\"$url/foo-$pkgver.tar.gz\")\nsha256sums=('abc')\n";
+        assert!(has(src, "integrity/insecure-source-url"));
+    }
+
+    #[test]
+    fn skip_checksum_quiet_for_local_only_sources() {
+        // No download (local file + SKIP for it) → no finding.
+        let src = "pkgname=foo\nsource=('foo.patch')\nsha256sums=('SKIP')\n";
+        assert!(!has(src, "integrity/skip-checksum"));
+    }
+
+    #[test]
+    fn rename_without_resolvable_scheme_counts_as_download() {
+        // pkgver from a function (no scalar) → $pkgver unresolved, but `::` rename marks a download.
+        let src = "pkgname=foo\nurl=\"https://x/y\"\nsource=(\"foo::git_unrelated$pkgver\")\nsha256sums=('SKIP')\n";
+        assert!(has(src, "integrity/skip-checksum"));
+    }
 }

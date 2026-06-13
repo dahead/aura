@@ -122,7 +122,8 @@ pub fn sensitive_target(ctx: &ScanContext) -> Vec<Finding> {
     let mut out = Vec::new();
     for (script, content) in ctx.all_scripts() {
         for (idx, line) in content.lines().enumerate() {
-            if SENSITIVE_TARGET.is_match(line) && !refers_to_destdir(line) {
+            let code = super::strip_comment(line);
+            if SENSITIVE_TARGET.is_match(code) && !refers_to_destdir(code) {
                 let msg = "Access to a security-critical system file (possible backdoor/persistence)";
                 let msg = if script == "PKGBUILD" {
                     msg.to_string()

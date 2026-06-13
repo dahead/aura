@@ -27,7 +27,7 @@ pub fn runtime_package_install(ctx: &ScanContext) -> Vec<Finding> {
         // script (`.install` hook) runs as root on (un)installation (Critical).
         let in_install_hook = script != "PKGBUILD";
         for (idx, line) in content.lines().enumerate() {
-            if !RUNTIME_INSTALL.is_match(line) {
+            if !RUNTIME_INSTALL.is_match(super::strip_comment(line)) {
                 continue;
             }
             let (severity, context) = if in_install_hook {
