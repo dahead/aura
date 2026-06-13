@@ -21,6 +21,10 @@ pub struct Finding {
     /// Auslösender Codeausschnitt, falls vorhanden.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snippet: Option<String>,
+    /// Im Diff-Modus: ob dieser Fund auf einer gegenüber der Vorversion neu
+    /// hinzugefügten Zeile bzw. Änderung beruht.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub new_line: bool,
 }
 
 impl Finding {
@@ -32,7 +36,14 @@ impl Finding {
             message: message.into(),
             line: None,
             snippet: None,
+            new_line: false,
         }
+    }
+
+    /// Markiert den Fund als gegenüber der Vorversion neu (Diff-Modus).
+    pub fn mark_new(mut self) -> Self {
+        self.new_line = true;
+        self
     }
 
     /// Setzt die Zeilennummer (1-basiert).

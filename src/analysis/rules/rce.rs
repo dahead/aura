@@ -11,8 +11,10 @@ use super::scan_regex;
 
 /// Download eines Skripts, das direkt an eine Shell gepiped wird.
 static PIPE_TO_SHELL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?:curl|wget|fetch)\b[^|]*\|\s*(?:sudo\s+)?(?:ba|z|da|k|fi)?sh\b")
-        .expect("gültige Regex")
+    Regex::new(
+        r"(?:curl|wget|fetch)\b[^|]*\|\s*(?:sudo\s+)?(?:(?:ba|z|da|k|fi)?sh|python[0-9.]*|node|ruby|perl|php)\b",
+    )
+    .expect("gültige Regex")
 });
 
 /// Dekodieren (base64/xxd/openssl) und direktes Ausführen.

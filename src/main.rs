@@ -2,6 +2,7 @@
 
 mod analysis;
 mod cli;
+mod diff;
 mod input;
 mod parser;
 mod report;
@@ -47,17 +48,26 @@ fn run() -> Result<i32> {
         .parse()
         .map_err(|e: String| anyhow::anyhow!(e))?;
 
-    let loaded = load_input(&cli)?;
-
-    let model = parser::parse(&loaded.content)?;
-    let ctx = ScanContext {
-        source_name: loaded.source_name,
-        raw: &loaded.content,
-        model,
-        extra_scripts: loaded.extra_scripts,
+    let mut report = if cli.diff {
+        run_diff(&cli)?
+    } else {
+        let loaded = load_input(&cli)?;
+        let model = parser::parse(&loaded.content)?;
+        let ctx = ScanContext {
+            source_name: loaded.source_name,
+            raw: &loaded.content,
+            model,
+            extra_scripts: loaded.extra_scripts,
+        };
+        analysis::analyze(&ctx)
     };
 
-    let report = analysis::analyze(&ctx);
+    if cli.only_new {
+        // Im Diff-Modus nur die neu eingeführten Funde betrachten — Score und
+        // Exit-Code spiegeln dann ausschließlich das wider, was sich änderte.
+        report.findings.retain(|f| f.new_line);
+        report.recompute();
+    }
 
     let stdout_tty = std::io::stdout().is_terminal();
     let format = match cli.format {
@@ -72,6 +82,51 @@ fn run() -> Result<i32> {
     println!("{rendered}");
 
     Ok(report.exit_code())
+}
+
+/// Diff-Modus: vergleicht das AUR-Paket mit seiner Vorversion.
+fn run_diff(cli: &Cli) -> Result<analysis::Report> {
+    let Some(pkg) = &cli.pkg else {
+        bail!("--diff benötigt --pkg <name> (Vergleich gegen die AUR-Git-Historie)");
+    };
+
+    let checkout = diff::aur_checkout(pkg)?;
+    // Neue Version aus dem ausgecheckten Arbeitsbaum laden (inkl. .install-Hooks).
+    let loaded = input::local::load(checkout.path())?;
+    let model = parser::parse(&loaded.content)?;
+    let ctx = ScanContext {
+        source_name: format!("aur:{pkg} (diff)"),
+        raw: &loaded.content,
+        model,
+        extra_scripts: loaded.extra_scripts,
+    };
+    let mut report = analysis::analyze(&ctx);
+
+    match &checkout.previous_pkgbuild {
+        Some(prev) => {
+            // Funde auf neu hinzugefügten Zeilen markieren.
+            let added = diff::added_lines(prev, &loaded.content);
+            for f in &mut report.findings {
+                if let Some(line) = f.line
+                    && added.contains(&line)
+                {
+                    f.new_line = true;
+                }
+            }
+            // Strukturelle Änderungen ergänzen.
+            let old_model = parser::parse(prev)?;
+            let mut changes = diff::analyze_changes(&old_model, &ctx.model);
+            report.findings.append(&mut changes);
+            report.recompute();
+        }
+        None => {
+            eprintln!(
+                "Hinweis: keine Vorversion im AUR-Git gefunden (nur ein Commit) — zeige normale Analyse."
+            );
+        }
+    }
+
+    Ok(report)
 }
 
 /// Wählt anhand der CLI-Argumente die Eingabequelle aus.

@@ -55,6 +55,20 @@ impl Report {
     pub fn exit_code(&self) -> i32 {
         severity::exit_code_for(self.highest_severity)
     }
+
+    /// Sortiert die Funde (höchster Schweregrad zuerst, dann Zeile) und
+    /// berechnet Score und höchsten Schweregrad neu. Nach dem Anhängen oder
+    /// Filtern von Funden aufrufen.
+    pub fn recompute(&mut self) {
+        self.findings.sort_by(|a, b| {
+            b.severity
+                .cmp(&a.severity)
+                .then(a.line.cmp(&b.line))
+                .then(a.rule_id.cmp(b.rule_id))
+        });
+        self.score = self.findings.iter().map(|f| f.severity.score()).sum();
+        self.highest_severity = self.findings.iter().map(|f| f.severity).max();
+    }
 }
 
 /// Führt alle registrierten Regeln über den Kontext aus.
@@ -64,21 +78,12 @@ pub fn analyze(ctx: &ScanContext) -> Report {
         findings.extend(rule.check(ctx));
     }
 
-    // Sortierung: höchster Schweregrad zuerst, dann nach Zeile.
-    findings.sort_by(|a, b| {
-        b.severity
-            .cmp(&a.severity)
-            .then(a.line.cmp(&b.line))
-            .then(a.rule_id.cmp(b.rule_id))
-    });
-
-    let score = findings.iter().map(|f| f.severity.score()).sum();
-    let highest_severity = findings.iter().map(|f| f.severity).max();
-
-    Report {
+    let mut report = Report {
         source: ctx.source_name.clone(),
         findings,
-        score,
-        highest_severity,
-    }
+        score: 0,
+        highest_severity: None,
+    };
+    report.recompute();
+    report
 }

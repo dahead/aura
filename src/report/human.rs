@@ -50,9 +50,15 @@ pub fn render(report: &Report, min_severity: Severity, use_color: bool) -> Strin
             Some(l) => format!("Zeile {l}"),
             None => "—".to_string(),
         };
+        let new_marker = if f.new_line {
+            paint("[NEU] ", Style::new().green().bold(), use_color)
+        } else {
+            String::new()
+        };
         let _ = writeln!(
             out,
-            "{} {}  ({}, {})",
+            "{}{} {}  ({}, {})",
+            new_marker,
             paint(&badge, style_for(f.severity), use_color),
             f.message,
             paint(f.rule_id, Style::new().dimmed(), use_color),

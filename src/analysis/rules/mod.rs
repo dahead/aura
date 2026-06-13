@@ -4,6 +4,7 @@ mod exfil;
 mod integrity;
 mod privilege;
 mod rce;
+mod supplychain;
 
 use regex::Regex;
 
@@ -104,6 +105,12 @@ pub fn all_rules() -> Vec<Box<dyn Rule>> {
             "privilege/install-hook",
             "Paket enthält einen Install-Hook (läuft als root)",
             privilege::install_hook,
+        )),
+        // Supply-Chain
+        Box::new(rule(
+            "supplychain/runtime-package-install",
+            "Paketmanager (npm/bun/pip/…) installiert zur Bau-/Installationszeit Pakete aus dem Netz",
+            supplychain::runtime_package_install,
         )),
         // Netzwerk & Exfiltration
         Box::new(rule(

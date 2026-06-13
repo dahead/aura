@@ -79,6 +79,18 @@ fn insecure_source_pkgbuild_flags_integrity_issues() {
 }
 
 #[test]
+fn supplychain_runtime_install_in_install_hook_is_critical() {
+    // Reproduziert den AUR-Malware-Vorfall: ein .install-Hook ruft `bun add` auf.
+    let (stdout, code) = run(&["--format", "json", &fixture("cpuset")]);
+    assert!(
+        stdout.contains("supplychain/runtime-package-install"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("\"severity\": \"critical\""), "{stdout}");
+    assert_eq!(code, 2);
+}
+
+#[test]
 fn stdin_input_matches_file_input() {
     let content = std::fs::read_to_string(fixture("malicious_rce.PKGBUILD")).unwrap();
 

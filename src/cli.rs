@@ -38,4 +38,14 @@ pub struct Cli {
     /// Alle aktiven Regeln (ID + Beschreibung) auflisten und beenden.
     #[arg(long)]
     pub list_rules: bool,
+
+    /// Mit der Vorversion vergleichen (AUR-Git-Historie). Benötigt --pkg.
+    /// Markiert Funde auf neu hinzugefügten Zeilen und meldet strukturelle
+    /// Änderungen (neues install=, neue depends, geänderte Quellen).
+    #[arg(long)]
+    pub diff: bool,
+
+    /// Nur Funde anzeigen, die der Diff neu eingeführt hat (impliziert --diff-Sicht).
+    #[arg(long, requires = "diff")]
+    pub only_new: bool,
 }
