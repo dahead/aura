@@ -26,18 +26,14 @@ fn is_remote_non_vcs(url: &str) -> bool {
             || url.starts_with("ftp://"))
 }
 
-/// Scalar PKGBUILD variables (`pkgname`, `pkgver`, `url`, custom `_*`, …),
-/// longest name first so `$pkgver` is not clobbered inside a longer name.
+/// Scalar PKGBUILD variables (`pkgname`, `pkgver`, `url`, custom `_*`, …).
 fn scalar_vars(ctx: &ScanContext) -> Vec<(String, String)> {
-    let mut vars: Vec<(String, String)> = ctx
-        .model
+    ctx.model
         .assignments
         .iter()
         .filter(|a| !a.is_array)
         .filter_map(|a| a.values.first().map(|v| (a.name.clone(), v.clone())))
-        .collect();
-    vars.sort_by_key(|(k, _)| std::cmp::Reverse(k.len()));
-    vars
+        .collect()
 }
 
 /// Expands `$name` / `${name}` using the scalar variables, a few passes deep so
@@ -46,15 +42,45 @@ fn scalar_vars(ctx: &ScanContext) -> Vec<(String, String)> {
 fn expand(value: &str, vars: &[(String, String)]) -> String {
     let mut s = value.to_string();
     for _ in 0..3 {
-        let before = s.clone();
-        for (k, v) in vars {
-            s = s.replace(&format!("${{{k}}}"), v).replace(&format!("${k}"), v);
-        }
-        if s == before {
+        let next = expand_once(&s, vars);
+        if next == s {
             break;
         }
+        s = next;
     }
     s
+}
+
+/// Single expansion pass. Reads a full `$name`/`${name}` identifier token (so a
+/// short variable like `ver` never matches inside a longer name like `version`)
+/// and substitutes it; unknown names are copied through unchanged.
+fn expand_once(s: &str, vars: &[(String, String)]) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '$' && i + 1 < chars.len() {
+            let braced = chars[i + 1] == '{';
+            let start = if braced { i + 2 } else { i + 1 };
+            let mut j = start;
+            while j < chars.len() && (chars[j].is_ascii_alphanumeric() || chars[j] == '_') {
+                j += 1;
+            }
+            let name: String = chars[start..j].iter().collect();
+            let closed = !braced || (j < chars.len() && chars[j] == '}');
+            if !name.is_empty()
+                && closed
+                && let Some(v) = vars.iter().find(|(k, _)| *k == name).map(|(_, v)| v)
+            {
+                out.push_str(v);
+                i = if braced { j + 1 } else { j };
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
 }
 
 /// Whether a source entry is a downloaded (non-VCS) artifact for which a
@@ -177,6 +203,16 @@ mod tests {
 
     fn has(src: &str, rule_id: &str) -> bool {
         findings(src).iter().any(|f| f.rule_id == rule_id)
+    }
+
+    #[test]
+    fn expand_respects_variable_name_boundaries() {
+        let vars = vec![("ver".to_string(), "1.0".to_string())];
+        assert_eq!(expand("$ver", &vars), "1.0");
+        assert_eq!(expand("${ver}sion", &vars), "1.0sion");
+        // A longer, undefined name must not be clobbered by the shorter `ver`.
+        assert_eq!(expand("$version", &vars), "$version");
+        assert_eq!(expand("${version}", &vars), "${version}");
     }
 
     #[test]
