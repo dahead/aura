@@ -126,7 +126,7 @@ fn collect_suppressions(ctx: &ScanContext) -> std::collections::HashMap<usize, S
 fn is_suppressed(f: &Finding, map: &std::collections::HashMap<usize, Suppress>) -> bool {
     match f.line.and_then(|l| map.get(&l)) {
         Some(Suppress::All) => true,
-        Some(Suppress::Rules(ids)) => ids.iter().any(|id| *id == f.rule_id),
+        Some(Suppress::Rules(ids)) => ids.contains(&f.rule_id),
         None => false,
     }
 }

