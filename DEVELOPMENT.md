@@ -24,23 +24,41 @@ crates/
 ```
 
 `aura-core` is the single source of truth. Front-ends call
-`aura_core::scan(source_name, content, extra_scripts) -> Report` (and the CLI
-additionally uses `aura_core::diff::*` for `--diff`). Rules are implemented
-either AST-based (precise) via the `PkgModel` or heuristically over the raw text.
+`aura_core::scan(source_name, content, extra_scripts) -> Report` (or
+`scan_with(..., extra_rules)` to add user-defined rules; the CLI additionally
+uses `aura_core::diff::*` for `--diff`). Rules are implemented either AST-based
+(precise) via the `PkgModel` or heuristically over the raw text.
 
-## Adding a new rule
+## Adding a built-in rule
 
 1. Add a function `fn my_rule(ctx: &ScanContext) -> Vec<Finding>` in the
    appropriate file under `crates/aura-core/src/analysis/rules/<category>.rs`.
 2. Register it in `analysis/rules/mod.rs::all_rules()`.
 3. AST-based rules use `ctx.model` (`PkgModel`); heuristic rules use
-   `ctx.all_scripts()` via the `scan_regex` helper.
+   `ctx.all_scripts()` via the `scan_regex` helper, which already strips Bash
+   comments (`strip_comment`) so commented-out code does not raise findings.
 4. **Important:** path-related rules must account for `refers_to_destdir()` so
    that legitimate packaging into `$pkgdir`/`$srcdir` is not reported as system
    tampering (the most common false-positive source).
 
 A new rule is exposed by all front-ends automatically (CLI and web both run the
 full catalog via `aura_core::analyze`).
+
+## External (user-defined) rules
+
+Regex-only rules can be supplied at runtime as TOML, without recompiling — see
+the "Custom rules" section of the README for the format. They are compiled in
+`analysis/rules/external.rs` into `RegexRule` (a data-driven `Rule`) and run
+alongside the built-ins via `analyze_with` / `scan_with`. The CLI gathers them
+in `load_rules()` from `--rules`, `$AURA_RULES`, and
+`~/.config/aura/rules.d/`. `aura-web` intentionally runs built-ins only (no
+server-side file access).
+
+## Suppression
+
+`# aura: ignore` / `# aura: ignore[rule-id, ...]` comments suppress findings on
+their line. This is applied centrally in `analysis::analyze_with` (after all
+rules run), so it covers built-in and external rules uniformly.
 
 ## Running the web server
 

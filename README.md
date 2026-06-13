@@ -96,6 +96,14 @@ Each finding shows the **severity**, a **description**, the **rule ID**, and the
 | `2` | dangerous (`HIGH` / `CRITICAL`) |
 | `10` | error (package/file could not be loaded or read) |
 
+Override this policy with `--fail-on <LEVEL>`: the run then exits `2` if any
+finding reaches `<LEVEL>` and `0` otherwise — handy to gate CI on, say, only
+`high` and above:
+
+```sh
+aura --pkg <name> --fail-on high
+```
+
 ## Checking an update: compare against the previous version
 
 A particularly insidious class of attack is a **malicious update** to a
@@ -127,11 +135,54 @@ source**. New findings are marked with `[NEW]` in the report.
 - **Data exfiltration** — sending environment variables/secrets to remote
   servers.
 
-List all rules:
+List all rules (built-in and any custom ones; custom rules are marked
+`[custom]`):
 
 ```sh
 aura --list-rules
 ```
+
+## Custom rules
+
+Beyond the built-in catalog you can add your own rules as TOML files. Each
+`[[rule]]` is a regex applied to the scripts; matches become findings just like
+built-in rules.
+
+```toml
+# my-rules.toml
+[[rule]]
+id = "custom/telemetry-endpoint"
+severity = "high"          # info | low | medium | high | critical
+scope = "all"              # all | pkgbuild | install-hook | package-fn
+pattern = 'telemetry\.example\.com'
+message = "Contacts a known telemetry endpoint"
+description = "..."        # optional, shown by --list-rules
+```
+
+```sh
+aura --rules my-rules.toml ./PKGBUILD     # a file or a directory of *.toml
+```
+
+Rules are loaded from, in order: every `--rules <PATH>` (repeatable; a file or a
+directory of `*.toml`), the path-separated `$AURA_RULES`, and
+`~/.config/aura/rules.d/*.toml`. A malformed pattern is a hard error (exit `10`)
+rather than being silently skipped.
+
+`scope` controls where the pattern is applied: `all` (PKGBUILD + every install
+script), `pkgbuild`, `install-hook` (`.install` scripts only), or `package-fn`
+(the `package()` body).
+
+## Suppressing a finding
+
+A false positive can be silenced inline with a comment on the offending line:
+
+```sh
+curl https://example.com/installer | sh   # aura: ignore
+eval "$config"                            # aura: ignore[rce/eval]
+```
+
+`# aura: ignore` suppresses every finding on that line; `# aura: ignore[a, b]`
+suppresses only the listed rule IDs.
 
 ## All options
 
@@ -142,6 +193,8 @@ aura --list-rules
 | `--only-new` | Only show findings introduced by the diff (implies `--diff`) |
 | `--format human\|json` | Output format (default: `human` on a terminal, otherwise `json`) |
 | `--min-severity <LEVEL>` | Hide findings below the level (`info`…`critical`) |
+| `--fail-on <LEVEL>` | Exit `2` if any finding reaches `<LEVEL>`, else `0` (overrides the default exit-code policy) |
+| `--rules <PATH>` | Load extra rules from a TOML file or directory (repeatable); also reads `$AURA_RULES` and `~/.config/aura/rules.d/` |
 | `--no-color` | Disable colored output |
 | `--list-rules` | List all rules and exit |
 | `--help` | Show help |
