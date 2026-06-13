@@ -99,12 +99,84 @@ fn fetch_bytes(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>> {
     }
 }
 
-/// Reads the value of `install=` from the PKGBUILD and substitutes `$pkgname`.
+/// Reads the value of `install=` from the PKGBUILD and resolves any variables
+/// in it (`$pkgname`, `$pkgbase`, custom `_*`).
 fn detect_install_file(content: &str, pkg: &str) -> Option<String> {
     let re = Regex::new(r#"(?m)^\s*install=['"]?([^'"\s]+)"#).ok()?;
     let raw = re.captures(content)?.get(1)?.as_str();
-    let resolved = raw
-        .replace("${pkgname}", pkg)
-        .replace("$pkgname", pkg);
-    Some(resolved)
+    Some(expand_install_vars(raw, content, pkg))
+}
+
+/// Resolves `$name`/`${name}` tokens in an `install=` value using scalar
+/// assignments found in the PKGBUILD, falling back to the package name for
+/// `pkgname`/`pkgbase` (e.g. split packages whose `pkgname` is an array).
+fn expand_install_vars(value: &str, content: &str, pkg: &str) -> String {
+    let chars: Vec<char> = value.chars().collect();
+    let mut out = String::with_capacity(value.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '$' && i + 1 < chars.len() {
+            let braced = chars[i + 1] == '{';
+            let start = if braced { i + 2 } else { i + 1 };
+            let mut j = start;
+            while j < chars.len() && (chars[j].is_ascii_alphanumeric() || chars[j] == '_') {
+                j += 1;
+            }
+            let name: String = chars[start..j].iter().collect();
+            let closed = !braced || (j < chars.len() && chars[j] == '}');
+            if !name.is_empty() && closed {
+                let resolved = scalar_value(content, &name).or_else(|| {
+                    (name == "pkgname" || name == "pkgbase").then(|| pkg.to_string())
+                });
+                if let Some(v) = resolved {
+                    out.push_str(&v);
+                    i = if braced { j + 1 } else { j };
+                    continue;
+                }
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+/// Looks up a scalar variable assignment in the PKGBUILD text. Array
+/// assignments (`name=(...)`) are intentionally not matched.
+fn scalar_value(content: &str, name: &str) -> Option<String> {
+    let re = Regex::new(&format!(
+        r#"(?m)^\s*{}=['"]?([^'"\s()]+)"#,
+        regex::escape(name)
+    ))
+    .ok()?;
+    re.captures(content)?.get(1).map(|m| m.as_str().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_pkgbase_in_install() {
+        let content = "pkgbase=foo\npkgname=(foo-a foo-b)\ninstall=$pkgbase.install\n";
+        assert_eq!(detect_install_file(content, "foo"), Some("foo.install".into()));
+    }
+
+    #[test]
+    fn resolves_custom_var_in_install() {
+        let content = "_name=bar\npkgname=python-bar\ninstall=${_name}.install\n";
+        assert_eq!(detect_install_file(content, "python-bar"), Some("bar.install".into()));
+    }
+
+    #[test]
+    fn falls_back_to_pkg_for_array_pkgname() {
+        let content = "pkgname=(a b)\ninstall=$pkgname.install\n";
+        assert_eq!(detect_install_file(content, "a"), Some("a.install".into()));
+    }
+
+    #[test]
+    fn literal_install_unchanged() {
+        let content = "pkgname=foo\ninstall=foo.install\n";
+        assert_eq!(detect_install_file(content, "foo"), Some("foo.install".into()));
+    }
 }
