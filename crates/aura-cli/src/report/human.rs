@@ -61,7 +61,7 @@ pub fn render(report: &Report, min_severity: Severity, use_color: bool) -> Strin
             new_marker,
             paint(&badge, style_for(f.severity), use_color),
             f.message,
-            paint(f.rule_id, Style::new().dimmed(), use_color),
+            paint(&f.rule_id, Style::new().dimmed(), use_color),
             loc,
         );
         if let Some(snippet) = &f.snippet {

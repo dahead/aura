@@ -1,6 +1,7 @@
 //! Rule catalog v1 and the registration of all rules.
 
 mod exfil;
+pub mod external;
 mod integrity;
 mod persistence;
 mod privilege;
@@ -22,10 +23,10 @@ pub struct FnRule {
 }
 
 impl Rule for FnRule {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> &str {
         self.id
     }
-    fn description(&self) -> &'static str {
+    fn description(&self) -> &str {
         self.description
     }
     fn check(&self, ctx: &ScanContext) -> Vec<Finding> {

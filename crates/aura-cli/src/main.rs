@@ -4,14 +4,14 @@ mod cli;
 mod report;
 
 use std::io::IsTerminal;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{bail, Result};
 use clap::Parser;
 
 use aura_core::input::LoadedPkgbuild;
-use aura_core::{analysis, diff, input, parser, ScanContext, Severity};
+use aura_core::{analysis, diff, input, parser, Rule, ScanContext, Severity};
 use cli::{Cli, FormatArg};
 use report::Format;
 
@@ -31,10 +31,14 @@ fn main() -> ExitCode {
 
 fn run() -> Result<i32> {
     let cli = Cli::parse();
+    let extra_rules = load_rules(&cli)?;
 
     if cli.list_rules {
         for rule in analysis::rules::all_rules() {
             println!("{:<32} {}", rule.id(), rule.description());
+        }
+        for rule in &extra_rules {
+            println!("{:<32} {}  [custom]", rule.id(), rule.description());
         }
         return Ok(0);
     }
@@ -48,10 +52,15 @@ fn run() -> Result<i32> {
         .map_err(|e: String| anyhow::anyhow!(e))?;
 
     let mut report = if cli.diff {
-        run_diff(&cli)?
+        run_diff(&cli, &extra_rules)?
     } else {
         let loaded = load_input(&cli)?;
-        aura_core::scan(loaded.source_name, &loaded.content, loaded.extra_scripts)?
+        aura_core::scan_with(
+            loaded.source_name,
+            &loaded.content,
+            loaded.extra_scripts,
+            &extra_rules,
+        )?
     };
 
     if cli.only_new {
@@ -87,8 +96,20 @@ fn run() -> Result<i32> {
     Ok(code)
 }
 
+/// Collects external rules from `--rules`, `$AURA_RULES`, and the default dir.
+fn load_rules(cli: &Cli) -> Result<Vec<Box<dyn Rule>>> {
+    let mut paths: Vec<PathBuf> = cli.rules.iter().map(PathBuf::from).collect();
+    if let Some(env) = std::env::var_os("AURA_RULES") {
+        paths.extend(std::env::split_paths(&env).filter(|p| !p.as_os_str().is_empty()));
+    }
+    if let Some(dir) = analysis::rules::external::default_rule_dir() {
+        paths.push(dir);
+    }
+    analysis::rules::external::load_from_paths(&paths)
+}
+
 /// Diff mode: compare the AUR package against its previous version.
-fn run_diff(cli: &Cli) -> Result<analysis::Report> {
+fn run_diff(cli: &Cli, extra_rules: &[Box<dyn Rule>]) -> Result<analysis::Report> {
     let Some(pkg) = &cli.pkg else {
         bail!("--diff requires --pkg <name> (compare against the AUR git history)");
     };
@@ -103,7 +124,7 @@ fn run_diff(cli: &Cli) -> Result<analysis::Report> {
         model,
         extra_scripts: loaded.extra_scripts,
     };
-    let mut report = analysis::analyze(&ctx);
+    let mut report = analysis::analyze_with(&ctx, extra_rules);
 
     match &checkout.previous_pkgbuild {
         Some(prev) => {

@@ -63,7 +63,7 @@ impl Report {
             b.severity
                 .cmp(&a.severity)
                 .then(a.line.cmp(&b.line))
-                .then(a.rule_id.cmp(b.rule_id))
+                .then(a.rule_id.cmp(&b.rule_id))
         });
         self.score = self.findings.iter().map(|f| f.severity.score()).sum();
         self.highest_severity = self.findings.iter().map(|f| f.severity).max();
@@ -126,15 +126,23 @@ fn collect_suppressions(ctx: &ScanContext) -> std::collections::HashMap<usize, S
 fn is_suppressed(f: &Finding, map: &std::collections::HashMap<usize, Suppress>) -> bool {
     match f.line.and_then(|l| map.get(&l)) {
         Some(Suppress::All) => true,
-        Some(Suppress::Rules(ids)) => ids.iter().any(|id| id == f.rule_id),
+        Some(Suppress::Rules(ids)) => ids.iter().any(|id| *id == f.rule_id),
         None => false,
     }
 }
 
-/// Runs all registered rules over the context.
+/// Runs all built-in rules over the context.
 pub fn analyze(ctx: &ScanContext) -> Report {
+    analyze_with(ctx, &[])
+}
+
+/// Runs all built-in rules plus `extra` (e.g. user-defined external rules).
+pub fn analyze_with(ctx: &ScanContext, extra: &[Box<dyn Rule>]) -> Report {
     let mut findings = Vec::new();
     for rule in rules::all_rules() {
+        findings.extend(rule.check(ctx));
+    }
+    for rule in extra {
         findings.extend(rule.check(ctx));
     }
 

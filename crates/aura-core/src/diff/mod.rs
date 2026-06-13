@@ -243,7 +243,7 @@ mod tests {
         .unwrap();
 
         let findings = analyze_changes(&old, &new);
-        let ids: Vec<_> = findings.iter().map(|f| f.rule_id).collect();
+        let ids: Vec<_> = findings.iter().map(|f| f.rule_id.as_str()).collect();
         assert!(ids.contains(&"diff/new-install-hook"));
         assert!(ids.contains(&"diff/new-dependency"));
 

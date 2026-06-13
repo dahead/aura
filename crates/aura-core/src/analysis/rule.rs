@@ -10,7 +10,7 @@ use super::severity::Severity;
 #[derive(Debug, Clone, Serialize)]
 pub struct Finding {
     /// Stable rule identifier, e.g. `rce/pipe-to-shell`.
-    pub rule_id: &'static str,
+    pub rule_id: String,
     /// Severity.
     pub severity: Severity,
     /// Human-readable description of the issue.
@@ -29,9 +29,9 @@ pub struct Finding {
 
 impl Finding {
     /// Creates a finding without a line/snippet.
-    pub fn new(rule_id: &'static str, severity: Severity, message: impl Into<String>) -> Self {
+    pub fn new(rule_id: impl Into<String>, severity: Severity, message: impl Into<String>) -> Self {
         Finding {
-            rule_id,
+            rule_id: rule_id.into(),
             severity,
             message: message.into(),
             line: None,
@@ -70,10 +70,10 @@ impl Finding {
 /// A security rule that inspects a PKGBUILD context.
 pub trait Rule {
     /// Stable identifier (namespace/name), e.g. `rce/pipe-to-shell`.
-    fn id(&self) -> &'static str;
+    fn id(&self) -> &str;
 
     /// Short description of what the rule looks for.
-    fn description(&self) -> &'static str;
+    fn description(&self) -> &str;
 
     /// Inspects the context and returns any issues found.
     fn check(&self, ctx: &ScanContext) -> Vec<Finding>;

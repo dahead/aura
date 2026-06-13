@@ -13,7 +13,7 @@ pub mod diff;
 pub mod input;
 pub mod parser;
 
-pub use analysis::{analyze, Finding, Report, ScanContext, Severity};
+pub use analysis::{analyze, Finding, Report, Rule, ScanContext, Severity};
 
 /// Parses `content` as a PKGBUILD and runs the full rule set over it.
 ///
@@ -25,6 +25,17 @@ pub fn scan(
     content: &str,
     extra_scripts: Vec<(String, String)>,
 ) -> anyhow::Result<Report> {
+    scan_with(source_name, content, extra_scripts, &[])
+}
+
+/// Like [`scan`], but also runs `extra_rules` (e.g. user-defined external rules)
+/// alongside the built-ins.
+pub fn scan_with(
+    source_name: impl Into<String>,
+    content: &str,
+    extra_scripts: Vec<(String, String)>,
+    extra_rules: &[Box<dyn Rule>],
+) -> anyhow::Result<Report> {
     let model = parser::parse(content)?;
     let ctx = ScanContext {
         source_name: source_name.into(),
@@ -32,5 +43,5 @@ pub fn scan(
         model,
         extra_scripts,
     };
-    Ok(analysis::analyze(&ctx))
+    Ok(analysis::analyze_with(&ctx, extra_rules))
 }

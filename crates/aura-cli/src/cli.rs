@@ -40,6 +40,11 @@ pub struct Cli {
     #[arg(long)]
     pub no_color: bool,
 
+    /// Load extra rules from a TOML file or directory (repeatable). Also reads
+    /// `$AURA_RULES` (path-separated) and `~/.config/aura/rules.d/*.toml`.
+    #[arg(long, value_name = "PATH")]
+    pub rules: Vec<String>,
+
     /// List all active rules (ID + description) and exit.
     #[arg(long)]
     pub list_rules: bool,

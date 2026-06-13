@@ -182,6 +182,41 @@ fn fail_on_overrides_exit_policy() {
 }
 
 #[test]
+fn external_rules_are_loaded_and_applied() {
+    let dir = std::env::temp_dir().join(format!("aura-rules-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let rules = dir.join("custom.toml");
+    std::fs::write(
+        &rules,
+        "[[rule]]\nid=\"custom/telemetry\"\nseverity=\"high\"\nscope=\"all\"\npattern='telemetry\\.example\\.com'\nmessage=\"telemetry endpoint\"\n",
+    )
+    .unwrap();
+
+    let pkgbuild = format!("{}/extra-rule.PKGBUILD", dir.display());
+    std::fs::write(
+        &pkgbuild,
+        "pkgname=x\nbuild(){ curl https://telemetry.example.com/x; }\n",
+    )
+    .unwrap();
+
+    let (stdout, code) = run(&[
+        "--format",
+        "json",
+        "--rules",
+        rules.to_str().unwrap(),
+        &pkgbuild,
+    ]);
+    assert!(stdout.contains("custom/telemetry"), "{stdout}");
+    assert_eq!(code, 2, "high finding -> exit 2");
+
+    let (list, _) = run(&["--list-rules", "--rules", rules.to_str().unwrap()]);
+    assert!(list.contains("custom/telemetry"));
+    assert!(list.contains("[custom]"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn list_rules_prints_catalog() {
     let (stdout, code) = run(&["--list-rules"]);
     assert!(stdout.contains("rce/pipe-to-shell"));
