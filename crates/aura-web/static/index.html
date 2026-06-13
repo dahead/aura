@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aura — AUR PKGBUILD security scanner</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="titlebar">
+      <h1>aura</h1>
+      <button id="theme" class="ghost" type="button" title="Toggle theme" aria-label="Toggle theme">◐</button>
+    </div>
+    <p class="tagline">Security scanner for Arch Linux AUR PKGBUILDs. Paste, upload, enter a URL, or a package name — nothing is executed, only analyzed.</p>
+  </header>
+
+  <section class="card">
+    <label for="pkgbuild">PKGBUILD</label>
+    <textarea id="pkgbuild" spellcheck="false" placeholder="# paste a PKGBUILD here, drop a file, or use a URL / package name below"></textarea>
+    <div id="dropnote" class="hint">Tip: drag &amp; drop a PKGBUILD file onto the box above.</div>
+
+    <div class="grid-inputs">
+      <div>
+        <label for="url">PKGBUILD URL</label>
+        <input type="text" id="url" autocomplete="off" placeholder="https://raw.githubusercontent.com/…/PKGBUILD">
+      </div>
+      <div>
+        <label for="pkgname">AUR package name</label>
+        <input type="text" id="pkgname" autocomplete="off" placeholder="e.g. google-chrome">
+      </div>
+    </div>
+
+    <div class="actions">
+      <input type="file" id="file" hidden>
+      <button id="pick" class="ghost" type="button">Upload file…</button>
+      <span class="spacer"></span>
+      <button id="scan" type="button">Scan</button>
+    </div>
+    <div class="hint">Priority when several are filled: package name → URL → pasted text.</div>
+  </section>
+
+  <section id="results" aria-live="polite"></section>
+
+  <footer>
+    aura never executes a PKGBUILD — it only parses and runs heuristics. Findings are hints to review, not a verdict of safety.
+  </footer>
+</div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

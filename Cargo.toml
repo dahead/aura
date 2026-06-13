@@ -1,9 +1,13 @@
-[package]
-name = "aura"
+[workspace]
+resolver = "3"
+members = ["crates/aura-core", "crates/aura-cli", "crates/aura-web"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
 
-[dependencies]
+[workspace.dependencies]
+aura-core = { path = "crates/aura-core" }
 anyhow = "1.0.102"
 clap = { version = "4.6.1", features = ["derive"] }
 owo-colors = "4.3.0"

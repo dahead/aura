@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use crate::analysis::{Finding, Report, Severity};
+use aura_core::{Finding, Report, Severity};
 
 #[derive(Serialize)]
 struct JsonReport<'a> {

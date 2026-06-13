@@ -3,7 +3,7 @@
 mod human;
 mod json;
 
-use crate::analysis::{Report, Severity};
+use aura_core::{Report, Severity};
 
 /// Output format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

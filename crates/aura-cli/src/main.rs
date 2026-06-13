@@ -1,10 +1,6 @@
 //! aura — security scanner for Arch Linux AUR PKGBUILDs.
 
-mod analysis;
 mod cli;
-mod diff;
-mod input;
-mod parser;
 mod report;
 
 use std::io::IsTerminal;
@@ -14,9 +10,9 @@ use std::process::ExitCode;
 use anyhow::{bail, Result};
 use clap::Parser;
 
-use analysis::{ScanContext, Severity};
+use aura_core::input::LoadedPkgbuild;
+use aura_core::{analysis, diff, input, parser, ScanContext, Severity};
 use cli::{Cli, FormatArg};
-use input::LoadedPkgbuild;
 use report::Format;
 
 /// Exit code for operational errors (loading/parsing), distinct from the
@@ -55,14 +51,7 @@ fn run() -> Result<i32> {
         run_diff(&cli)?
     } else {
         let loaded = load_input(&cli)?;
-        let model = parser::parse(&loaded.content)?;
-        let ctx = ScanContext {
-            source_name: loaded.source_name,
-            raw: &loaded.content,
-            model,
-            extra_scripts: loaded.extra_scripts,
-        };
-        analysis::analyze(&ctx)
+        aura_core::scan(loaded.source_name, &loaded.content, loaded.extra_scripts)?
     };
 
     if cli.only_new {

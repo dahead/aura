@@ -2,45 +2,93 @@
 
 Internal documentation for contributors. End users see [README.md](README.md).
 
-## Architecture
+## Workspace layout
+
+The project is a Cargo workspace with three crates:
 
 ```
-input/     sources: local, AUR download (ureq), stdin
-parser/    tree-sitter-bash → PkgModel (variables, functions, commands)
-analysis/  Rule trait + rule catalog + engine + severities
-diff/      AUR git comparison: added lines + change heuristics (similar)
-report/    human (colored) and json
+crates/
+  aura-core/   library — the analysis engine, reused by both front-ends
+    src/input/     sources: local, AUR download (ureq), stdin
+    src/parser/    tree-sitter-bash → PkgModel (variables, functions, commands)
+    src/analysis/  Rule trait + rule catalog + engine + severities
+    src/diff/      AUR git comparison: added lines + change heuristics (similar)
+    src/lib.rs     re-exports + the `scan()` convenience function
+  aura-cli/    binary `aura` — CLI front-end (cli args, human/json report)
+    tests/         integration tests + fixtures
+  aura-web/    binary `aura-web` — axum HTTP server + web UI
+    src/api.rs     routes/handlers + response envelope
+    src/fetch.rs   SSRF-guarded URL fetch (allowlist, https-only)
+    static/        embedded web UI (index.html, styles.css, app.js)
 ```
 
-Rules are implemented either AST-based (precise) via the `PkgModel` or
-heuristically over the raw text.
+`aura-core` is the single source of truth. Front-ends call
+`aura_core::scan(source_name, content, extra_scripts) -> Report` (and the CLI
+additionally uses `aura_core::diff::*` for `--diff`). Rules are implemented
+either AST-based (precise) via the `PkgModel` or heuristically over the raw text.
 
 ## Adding a new rule
 
 1. Add a function `fn my_rule(ctx: &ScanContext) -> Vec<Finding>` in the
-   appropriate file under `src/analysis/rules/<category>.rs`.
-2. Register it in `src/analysis/rules/mod.rs::all_rules()`.
+   appropriate file under `crates/aura-core/src/analysis/rules/<category>.rs`.
+2. Register it in `analysis/rules/mod.rs::all_rules()`.
 3. AST-based rules use `ctx.model` (`PkgModel`); heuristic rules use
    `ctx.all_scripts()` via the `scan_regex` helper.
 4. **Important:** path-related rules must account for `refers_to_destdir()` so
    that legitimate packaging into `$pkgdir`/`$srcdir` is not reported as system
    tampering (the most common false-positive source).
 
+A new rule is exposed by all front-ends automatically (CLI and web both run the
+full catalog via `aura_core::analyze`).
+
+## Running the web server
+
+```sh
+cargo run -p aura-web                 # serves http://127.0.0.1:8080
+cargo run -p aura-web -- --addr 0.0.0.0:9000
+AURA_WEB_ADDR=127.0.0.1:9000 cargo run -p aura-web
+```
+
+Endpoints (all POST endpoints return the envelope
+`{ "report": <Report>, "pkgbuild": "<analyzed text>" }` so the UI can render the
+annotated source uniformly; the shared `Report` type and the CLI are unchanged):
+
+- `GET /` and other paths → embedded UI assets (`rust-embed` + `mime_guess`;
+  embedded in release builds, read from `static/` in debug builds).
+- `POST /api/scan` — `{"pkgbuild": "…"}`
+- `POST /api/scan/aur` — `{"name": "…"}`
+- `POST /api/scan/url` — `{"url": "<https url>"}`; AUR package URLs are routed
+  through the AUR fetch, otherwise the URL is fetched directly.
+
+Hardening: blocking work (parsing, AUR/URL fetch) runs in `spawn_blocking`;
+middleware enforces a 1 MiB body limit, a per-request timeout, and a concurrency
+cap; the URL fetch (`src/fetch.rs`) is **https-only + host-allowlist** (override
+via `AURA_WEB_URL_ALLOWLIST`), with redirects disabled and size/time caps to
+prevent SSRF. Per-IP rate limiting and TLS are expected from a reverse proxy.
+The web app deliberately does not expose `--diff` (cloning AUR git per request is
+a resource/abuse vector to add later behind rate limiting).
+
 ## Tests
 
 ```sh
-cargo test
+cargo test                 # whole workspace
 cargo clippy --all-targets
 ```
 
-The integration tests (`tests/integration.rs`) run the binary against fixture
-PKGBUILDs in `tests/fixtures/` (one clean fixture plus one per attack category,
-including `cpuset/` as a reproduction of the 2025 AUR incident) and check the
-expected rule IDs and exit codes. The diff logic (`added_lines`,
-`analyze_changes`) is unit-tested offline.
+- `aura-core`: unit tests for the parser, severities, and diff logic
+  (`added_lines`, `analyze_changes`) — offline.
+- `aura-cli`: integration tests (`crates/aura-cli/tests/integration.rs`) run the
+  binary against fixture PKGBUILDs in `tests/fixtures/` (one clean fixture plus
+  one per attack category, including `cpuset/` as a reproduction of the 2025 AUR
+  incident).
+- `aura-web`: `fetch.rs` SSRF-policy unit tests (offline) and handler tests via
+  axum `oneshot` (envelope shape, supplychain detection, URL rejection, asset
+  serving).
 
-## Out of scope
+## Out of scope (for now)
 
-LLM-based semantic evaluation and external reputation data (maintainer/domain
-reputation). The architecture (`Rule` trait, AUR RPC integration) is designed to
-accommodate both later.
+- LLM-based semantic evaluation and external reputation data (maintainer/domain
+  reputation). The architecture (`Rule` trait, AUR RPC integration) accommodates
+  both later.
+- Scan-by-URL beyond the host allowlist (e.g. vetted public-IP fetching with a
+  private-range denylist) and per-IP rate limiting inside the app.

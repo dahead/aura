@@ -1,0 +1,17 @@
+[package]
+name = "aura-cli"
+version.workspace = true
+edition.workspace = true
+description = "Command-line scanner for Arch Linux AUR PKGBUILDs"
+
+[[bin]]
+name = "aura"
+path = "src/main.rs"
+
+[dependencies]
+aura-core.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+owo-colors.workspace = true
+serde.workspace = true
+serde_json.workspace = true

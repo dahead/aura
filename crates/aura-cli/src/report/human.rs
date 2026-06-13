@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 use owo_colors::{OwoColorize, Style};
 
-use crate::analysis::{Report, Severity};
+use aura_core::{Report, Severity};
 
 fn style_for(sev: Severity) -> Style {
     match sev {
