@@ -1,4 +1,4 @@
-//! Regeln zur Remote-Code-Ausführung.
+//! Remote-code-execution rules.
 
 use std::sync::LazyLock;
 
@@ -9,26 +9,26 @@ use super::super::severity::Severity;
 use super::super::ScanContext;
 use super::scan_regex;
 
-/// Download eines Skripts, das direkt an eine Shell gepiped wird.
+/// A downloaded script piped directly into a shell or interpreter.
 static PIPE_TO_SHELL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?:curl|wget|fetch)\b[^|]*\|\s*(?:sudo\s+)?(?:(?:ba|z|da|k|fi)?sh|python[0-9.]*|node|ruby|perl|php)\b",
     )
-    .expect("gültige Regex")
+    .expect("valid regex")
 });
 
-/// Dekodieren (base64/xxd/openssl) und direktes Ausführen.
+/// Decoding (base64/xxd/openssl) and executing directly.
 static DECODE_TO_SHELL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?:base64\s+(?:-d|--decode)|xxd\s+-r|openssl\s+enc[^|]*-d)\b[^|]*\|\s*(?:sudo\s+)?(?:ba|z|da|k|fi)?sh\b")
-        .expect("gültige Regex")
+        .expect("valid regex")
 });
 
-/// Reverse-Shell-/Backdoor-Muster.
+/// Reverse-shell / backdoor patterns.
 static REVERSE_SHELL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?:/dev/(?:tcp|udp)/|\bbash\s+-i\b|\bnc\b[^|\n]*\s-e\b|\bncat\b[^|\n]*\s-e\b|\bmkfifo\b[^|\n]*\|\s*(?:nc|ncat)\b|\bsocat\b[^|\n]*exec)",
     )
-    .expect("gültige Regex")
+    .expect("valid regex")
 });
 
 pub fn pipe_to_shell(ctx: &ScanContext) -> Vec<Finding> {
@@ -37,7 +37,7 @@ pub fn pipe_to_shell(ctx: &ScanContext) -> Vec<Finding> {
         &PIPE_TO_SHELL,
         "rce/pipe-to-shell",
         Severity::Critical,
-        "Heruntergeladener Inhalt wird direkt an eine Shell gepiped — führt ungeprüften Remote-Code aus",
+        "Downloaded content is piped directly into a shell — executes unverified remote code",
     )
 }
 
@@ -47,7 +47,7 @@ pub fn decode_to_shell(ctx: &ScanContext) -> Vec<Finding> {
         &DECODE_TO_SHELL,
         "rce/decode-to-shell",
         Severity::Critical,
-        "Dekodierte/obfuskierte Daten werden direkt an eine Shell gepiped",
+        "Decoded/obfuscated data is piped directly into a shell",
     )
 }
 
@@ -57,12 +57,12 @@ pub fn reverse_shell(ctx: &ScanContext) -> Vec<Finding> {
         &REVERSE_SHELL,
         "rce/reverse-shell",
         Severity::Critical,
-        "Reverse-Shell- oder Backdoor-Muster erkannt",
+        "Reverse-shell or backdoor pattern detected",
     )
 }
 
-/// `eval` ist in einem PKGBUILD praktisch nie nötig und ein klassisches Mittel
-/// zur Verschleierung. Wir melden jede Verwendung über das AST-Modell.
+/// `eval` is essentially never needed in a PKGBUILD and is a classic
+/// obfuscation tool. Every use is reported via the AST model.
 pub fn eval_usage(ctx: &ScanContext) -> Vec<Finding> {
     let mut out = Vec::new();
     for (func, cmd) in ctx.model.all_commands() {
@@ -72,7 +72,7 @@ pub fn eval_usage(ctx: &ScanContext) -> Vec<Finding> {
                 Finding::new(
                     "rce/eval",
                     Severity::High,
-                    format!("Verwendung von `eval` in {where_} — häufig zur Verschleierung genutzt"),
+                    format!("Use of `eval` in {where_} — frequently used for obfuscation"),
                 )
                 .at_line(cmd.line)
                 .with_snippet(&cmd.text),

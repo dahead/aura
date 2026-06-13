@@ -1,30 +1,30 @@
-//! Schweregrade für Funde sowie deren Abbildung auf Exit-Codes.
+//! Finding severities and their mapping to exit codes.
 
 use std::fmt;
 
 use serde::Serialize;
 
-/// Schweregrad eines Sicherheitsfundes.
+/// Severity of a security finding.
 ///
-/// Die Reihenfolge der Varianten ist aufsteigend nach Risiko, sodass `Ord`
-/// direkt zum Vergleichen und Bestimmen des höchsten Schweregrads taugt.
+/// Variants are ordered ascending by risk, so `Ord` can be used directly to
+/// compare and to determine the highest severity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
-    /// Reine Information, kein Risiko.
+    /// Informational only, no risk.
     Info,
-    /// Geringfügig auffällig.
+    /// Slightly noteworthy.
     Low,
-    /// Sollte geprüft werden.
+    /// Should be reviewed.
     Medium,
-    /// Wahrscheinlich gefährlich.
+    /// Probably dangerous.
     High,
-    /// Mit hoher Wahrscheinlichkeit bösartig.
+    /// Very likely malicious.
     Critical,
 }
 
 impl Severity {
-    /// Kurzes Label für Reports.
+    /// Short label for reports.
     pub fn label(self) -> &'static str {
         match self {
             Severity::Info => "INFO",
@@ -35,7 +35,7 @@ impl Severity {
         }
     }
 
-    /// Punktwert für die Aggregation eines Gesamt-Scores.
+    /// Point value used to aggregate an overall score.
     pub fn score(self) -> u32 {
         match self {
             Severity::Info => 0,
@@ -63,16 +63,16 @@ impl std::str::FromStr for Severity {
             "medium" => Ok(Severity::Medium),
             "high" => Ok(Severity::High),
             "critical" => Ok(Severity::Critical),
-            other => Err(format!("unbekannter Schweregrad: {other}")),
+            other => Err(format!("unknown severity: {other}")),
         }
     }
 }
 
-/// Exit-Code-Politik für Skript-/CI-Nutzung.
+/// Exit-code policy for scripting/CI usage.
 ///
-/// - `0` = sauber (keine Funde oberhalb von `Info`)
-/// - `1` = Warnungen (höchstens `Medium`)
-/// - `2` = kritisch (`High` oder `Critical`)
+/// - `0` = clean (no findings above `Info`)
+/// - `1` = warnings (at most `Medium`)
+/// - `2` = critical (`High` or `Critical`)
 pub fn exit_code_for(highest: Option<Severity>) -> i32 {
     match highest {
         None | Some(Severity::Info) | Some(Severity::Low) => 0,

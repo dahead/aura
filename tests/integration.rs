@@ -1,5 +1,5 @@
-//! End-to-End-Tests: rufen das gebaute Binary auf Fixture-PKGBUILDs auf und
-//! prüfen erwartete Funde sowie Exit-Codes.
+//! End-to-end tests: invoke the built binary on fixture PKGBUILDs and check the
+//! expected findings and exit codes.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -10,15 +10,15 @@ fn fixture(name: &str) -> String {
     format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))
 }
 
-/// Führt das Binary mit den gegebenen Argumenten aus; liefert (stdout, exit-code).
+/// Runs the binary with the given arguments; returns (stdout, exit code).
 fn run(args: &[&str]) -> (String, i32) {
     let out = Command::new(BIN)
         .args(args)
         .output()
-        .expect("Binary konnte nicht ausgeführt werden");
+        .expect("failed to run the binary");
     (
         String::from_utf8_lossy(&out.stdout).into_owned(),
-        out.status.code().expect("Prozess ohne Exit-Code"),
+        out.status.code().expect("process without exit code"),
     )
 }
 
@@ -38,9 +38,9 @@ fn rce_pkgbuild_flags_remote_code_execution() {
         "rce/reverse-shell",
         "rce/eval",
     ] {
-        assert!(stdout.contains(expected), "fehlt: {expected}\n{stdout}");
+        assert!(stdout.contains(expected), "missing: {expected}\n{stdout}");
     }
-    assert_eq!(code, 2, "kritische Funde müssen Exit-Code 2 ergeben");
+    assert_eq!(code, 2, "critical findings must yield exit code 2");
 }
 
 #[test]
@@ -52,7 +52,7 @@ fn privilege_pkgbuild_flags_system_tampering() {
         "privilege/setuid",
         "privilege/sensitive-target",
     ] {
-        assert!(stdout.contains(expected), "fehlt: {expected}\n{stdout}");
+        assert!(stdout.contains(expected), "missing: {expected}\n{stdout}");
     }
     assert_eq!(code, 2);
 }
@@ -73,14 +73,14 @@ fn insecure_source_pkgbuild_flags_integrity_issues() {
         "integrity/skip-checksum",
         "integrity/unpinned-vcs",
     ] {
-        assert!(stdout.contains(expected), "fehlt: {expected}\n{stdout}");
+        assert!(stdout.contains(expected), "missing: {expected}\n{stdout}");
     }
-    assert_eq!(code, 1, "nur Medium-Funde müssen Exit-Code 1 ergeben");
+    assert_eq!(code, 1, "medium-only findings must yield exit code 1");
 }
 
 #[test]
 fn supplychain_runtime_install_in_install_hook_is_critical() {
-    // Reproduziert den AUR-Malware-Vorfall: ein .install-Hook ruft `bun add` auf.
+    // Reproduces the AUR malware incident: an .install hook calls `bun add`.
     let (stdout, code) = run(&["--format", "json", &fixture("cpuset")]);
     assert!(
         stdout.contains("supplychain/runtime-package-install"),
@@ -115,7 +115,7 @@ fn stdin_input_matches_file_input() {
 
 #[test]
 fn min_severity_filters_lower_findings() {
-    // insecure_source enthält nur Medium/Low; mit Filter "high" bleibt nichts übrig.
+    // insecure_source only contains Medium/Low; with the "high" filter nothing remains.
     let (stdout, _) = run(&[
         "--format",
         "json",

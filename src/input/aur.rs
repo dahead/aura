@@ -1,4 +1,4 @@
-//! PKGBUILD per Paketname aus dem AUR laden.
+//! Loading a PKGBUILD from the AUR by package name.
 
 use std::time::Duration;
 
@@ -9,20 +9,20 @@ use super::LoadedPkgbuild;
 
 const AUR_PLAIN_BASE: &str = "https://aur.archlinux.org/cgit/aur.git/plain";
 
-/// Lädt das PKGBUILD (und ggf. die `.install`-Datei) des Pakets `pkg` aus dem AUR.
+/// Loads the PKGBUILD (and the `.install` file, if any) of package `pkg` from the AUR.
 pub fn load(pkg: &str) -> Result<LoadedPkgbuild> {
     if pkg.is_empty() || pkg.contains('/') {
-        bail!("ungültiger Paketname: {pkg:?}");
+        bail!("invalid package name: {pkg:?}");
     }
     let agent = build_agent();
 
     let content = fetch(&agent, &plain_url("PKGBUILD", pkg))
-        .with_context(|| format!("PKGBUILD für AUR-Paket `{pkg}` konnte nicht geladen werden"))?;
+        .with_context(|| format!("failed to load the PKGBUILD for AUR package `{pkg}`"))?;
 
     let extra_scripts = match detect_install_file(&content, pkg) {
         Some(filename) => match fetch(&agent, &plain_url(&filename, pkg)) {
             Ok(install_content) => vec![(filename, install_content)],
-            Err(_) => Vec::new(), // Install-Datei optional — fehlt sie, ignorieren
+            Err(_) => Vec::new(), // install file is optional — ignore if missing
         },
         None => Vec::new(),
     };
@@ -43,7 +43,7 @@ fn build_agent() -> ureq::Agent {
 }
 
 fn plain_url(file: &str, pkg: &str) -> String {
-    // URL-Encoding ist für die hier zulässigen Zeichen (Paket-/Dateinamen) nicht nötig.
+    // URL-encoding is unnecessary for the characters allowed here (package/file names).
     format!("{AUR_PLAIN_BASE}/{file}?h={pkg}")
 }
 
@@ -52,15 +52,15 @@ fn fetch(agent: &ureq::Agent, url: &str) -> Result<String> {
         Ok(mut resp) => resp
             .body_mut()
             .read_to_string()
-            .context("Antwort konnte nicht gelesen werden"),
+            .context("failed to read the response"),
         Err(ureq::Error::StatusCode(404)) => {
-            bail!("nicht im AUR gefunden (HTTP 404): {url}")
+            bail!("not found in the AUR (HTTP 404): {url}")
         }
-        Err(e) => Err(e).context("HTTP-Anfrage fehlgeschlagen"),
+        Err(e) => Err(e).context("HTTP request failed"),
     }
 }
 
-/// Liest den Wert von `install=` aus dem PKGBUILD und ersetzt `$pkgname`.
+/// Reads the value of `install=` from the PKGBUILD and substitutes `$pkgname`.
 fn detect_install_file(content: &str, pkg: &str) -> Option<String> {
     let re = Regex::new(r#"(?m)^\s*install=['"]?([^'"\s]+)"#).ok()?;
     let raw = re.captures(content)?.get(1)?.as_str();

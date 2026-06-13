@@ -1,34 +1,34 @@
-//! Der `Rule`-Trait und der `Finding`-Typ — das gemeinsame Vokabular aller
-//! Regeln.
+//! The `Rule` trait and the `Finding` type — the shared vocabulary of all
+//! rules.
 
 use serde::Serialize;
 
 use super::ScanContext;
 use super::severity::Severity;
 
-/// Ein einzelner Sicherheitsfund.
+/// A single security finding.
 #[derive(Debug, Clone, Serialize)]
 pub struct Finding {
-    /// Stabile Kennung der Regel, z.B. `rce/pipe-to-shell`.
+    /// Stable rule identifier, e.g. `rce/pipe-to-shell`.
     pub rule_id: &'static str,
-    /// Schweregrad.
+    /// Severity.
     pub severity: Severity,
-    /// Menschlich lesbare Beschreibung des Problems.
+    /// Human-readable description of the issue.
     pub message: String,
-    /// 1-basierte Zeilennummer im PKGBUILD, falls bekannt.
+    /// 1-based line number in the PKGBUILD, if known.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<usize>,
-    /// Auslösender Codeausschnitt, falls vorhanden.
+    /// Triggering code snippet, if available.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snippet: Option<String>,
-    /// Im Diff-Modus: ob dieser Fund auf einer gegenüber der Vorversion neu
-    /// hinzugefügten Zeile bzw. Änderung beruht.
+    /// In diff mode: whether this finding sits on a line/change that was newly
+    /// added relative to the previous version.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub new_line: bool,
 }
 
 impl Finding {
-    /// Erzeugt einen Fund ohne Zeilen-/Snippet-Angabe.
+    /// Creates a finding without a line/snippet.
     pub fn new(rule_id: &'static str, severity: Severity, message: impl Into<String>) -> Self {
         Finding {
             rule_id,
@@ -40,19 +40,19 @@ impl Finding {
         }
     }
 
-    /// Markiert den Fund als gegenüber der Vorversion neu (Diff-Modus).
+    /// Marks the finding as new relative to the previous version (diff mode).
     pub fn mark_new(mut self) -> Self {
         self.new_line = true;
         self
     }
 
-    /// Setzt die Zeilennummer (1-basiert).
+    /// Sets the line number (1-based).
     pub fn at_line(mut self, line: usize) -> Self {
         self.line = Some(line);
         self
     }
 
-    /// Setzt den auslösenden Codeausschnitt (auf eine sinnvolle Länge gekürzt).
+    /// Sets the triggering code snippet (truncated to a sensible length).
     pub fn with_snippet(mut self, snippet: impl Into<String>) -> Self {
         let s = snippet.into();
         let trimmed = s.trim();
@@ -67,14 +67,14 @@ impl Finding {
     }
 }
 
-/// Eine Sicherheitsregel, die einen PKGBUILD-Kontext prüft.
+/// A security rule that inspects a PKGBUILD context.
 pub trait Rule {
-    /// Stabile Kennung (Namespace/Name), z.B. `rce/pipe-to-shell`.
+    /// Stable identifier (namespace/name), e.g. `rce/pipe-to-shell`.
     fn id(&self) -> &'static str;
 
-    /// Kurze Beschreibung, wonach die Regel sucht.
+    /// Short description of what the rule looks for.
     fn description(&self) -> &'static str;
 
-    /// Prüft den Kontext und liefert gefundene Probleme.
+    /// Inspects the context and returns any issues found.
     fn check(&self, ctx: &ScanContext) -> Vec<Finding>;
 }

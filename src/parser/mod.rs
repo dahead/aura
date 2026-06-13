@@ -1,4 +1,4 @@
-//! Bash-Parsing eines PKGBUILD via tree-sitter und Extraktion in ein [`PkgModel`].
+//! Bash parsing of a PKGBUILD via tree-sitter and extraction into a [`PkgModel`].
 
 mod model;
 
@@ -7,18 +7,18 @@ pub use model::{Assignment, Command, Function, PkgModel};
 use anyhow::{Context, Result};
 use tree_sitter::{Node, Parser};
 
-/// Parst den PKGBUILD-Quelltext und extrahiert das strukturierte Modell.
+/// Parses the PKGBUILD source and extracts the structured model.
 ///
-/// Tree-sitter ist fehlertolerant: Selbst bei Syntaxfehlern liefert es einen
-/// (teilweisen) Baum, sodass wir so viel wie möglich extrahieren.
+/// Tree-sitter is error-tolerant: even with syntax errors it returns a
+/// (partial) tree, so we extract as much as possible.
 pub fn parse(source: &str) -> Result<PkgModel> {
     let mut parser = Parser::new();
     parser
         .set_language(&tree_sitter_bash::LANGUAGE.into())
-        .context("Bash-Grammatik konnte nicht geladen werden")?;
+        .context("failed to load the Bash grammar")?;
     let tree = parser
         .parse(source, None)
-        .context("PKGBUILD konnte nicht geparst werden")?;
+        .context("failed to parse the PKGBUILD")?;
 
     let src = source.as_bytes();
     let root = tree.root_node();
@@ -37,8 +37,8 @@ pub fn parse(source: &str) -> Result<PkgModel> {
                     model.functions.push(f);
                 }
             }
-            // Alles andere auf oberster Ebene nach Kommandos absuchen
-            // (Top-Level-Kommandos laufen schon beim Sourcen des PKGBUILD).
+            // Scan everything else at the top level for commands (top-level
+            // commands already run when the PKGBUILD is sourced).
             _ => collect_commands(child, src, &mut model.toplevel_commands),
         }
     }
@@ -46,17 +46,17 @@ pub fn parse(source: &str) -> Result<PkgModel> {
     Ok(model)
 }
 
-/// 1-basierte Startzeile eines Knotens.
+/// 1-based start line of a node.
 fn line_of(node: Node) -> usize {
     node.start_position().row + 1
 }
 
-/// Quelltext eines Knotens.
+/// Source text of a node.
 fn text_of<'a>(node: Node, src: &'a [u8]) -> &'a str {
     node.utf8_text(src).unwrap_or("")
 }
 
-/// Entfernt umschließende einfache/doppelte Anführungszeichen.
+/// Removes surrounding single/double quotes.
 fn unquote(s: &str) -> String {
     let t = s.trim();
     let bytes = t.as_bytes();
@@ -120,15 +120,15 @@ fn extract_function(node: Node, src: &[u8]) -> Option<Function> {
     })
 }
 
-/// Sammelt rekursiv alle `command`-Knoten unterhalb von `node`.
+/// Recursively collects all `command` nodes below `node`.
 fn collect_commands(node: Node, src: &[u8], out: &mut Vec<Command>) {
     if node.kind() == "command"
         && let Some(cmd) = extract_command(node, src)
     {
         out.push(cmd);
     }
-    // Weiter absteigen, um auch Kommandos in `$(...)`-Substitutionen und
-    // verschachtelten Blöcken zu erfassen.
+    // Keep descending to also capture commands inside `$(...)` substitutions and
+    // nested blocks.
     let mut cursor = node.walk();
     for child in node.named_children(&mut cursor) {
         collect_commands(child, src, out);

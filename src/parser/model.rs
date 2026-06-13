@@ -1,29 +1,28 @@
-//! Strukturiertes Modell eines PKGBUILD, das aus dem Bash-AST extrahiert wird.
+//! Structured model of a PKGBUILD extracted from the Bash AST.
 //!
-//! Einige Felder/Methoden bilden bewusst die volle PKGBUILD-Struktur ab und
-//! werden noch nicht von allen Regeln konsumiert — daher das modulweite
-//! `allow(dead_code)`.
+//! Some fields/methods intentionally model the full PKGBUILD structure and are
+//! not yet consumed by every rule — hence the module-wide `allow(dead_code)`.
 #![allow(dead_code)]
 
-/// Aus dem AST extrahierte, für die Analyse relevante Struktur eines PKGBUILD.
+/// Analysis-relevant structure of a PKGBUILD extracted from the AST.
 #[derive(Debug, Default, Clone)]
 pub struct PkgModel {
-    /// Top-Level-Variablenzuweisungen (pkgname, source, *sums, …).
+    /// Top-level variable assignments (pkgname, source, *sums, …).
     pub assignments: Vec<Assignment>,
-    /// Definierte Funktionen (prepare/build/check/package/pkgver/…).
+    /// Defined functions (prepare/build/check/package/pkgver/…).
     pub functions: Vec<Function>,
-    /// Kommandos, die auf oberster Ebene stehen (laufen beim Sourcen — auffällig).
+    /// Commands at the top level (run when the file is sourced — noteworthy).
     pub toplevel_commands: Vec<Command>,
 }
 
 impl PkgModel {
-    /// Liefert die erste Zuweisung mit dem gegebenen Variablennamen.
+    /// Returns the first assignment with the given variable name.
     pub fn assignment(&self, name: &str) -> Option<&Assignment> {
         self.assignments.iter().find(|a| a.name == name)
     }
 
-    /// Iteriert über alle Kommandos (Top-Level und in Funktionen) zusammen mit
-    /// dem Namen der umschließenden Funktion (`None` = Top-Level).
+    /// Iterates over all commands (top-level and inside functions) together with
+    /// the name of the enclosing function (`None` = top-level).
     pub fn all_commands(&self) -> impl Iterator<Item = (Option<&str>, &Command)> {
         let top = self.toplevel_commands.iter().map(|c| (None, c));
         let in_fns = self
@@ -34,47 +33,47 @@ impl PkgModel {
     }
 }
 
-/// Eine Variablenzuweisung wie `pkgname=foo` oder `source=(...)`.
+/// A variable assignment such as `pkgname=foo` or `source=(...)`.
 #[derive(Debug, Clone)]
 pub struct Assignment {
-    /// Variablenname.
+    /// Variable name.
     pub name: String,
-    /// Werte: bei Arrays je Element ein Eintrag, bei Skalaren genau einer.
+    /// Values: one entry per element for arrays, exactly one for scalars.
     pub values: Vec<String>,
-    /// Ob es sich um eine Array-Zuweisung handelt.
+    /// Whether this is an array assignment.
     pub is_array: bool,
-    /// 1-basierte Zeilennummer.
+    /// 1-based line number.
     pub line: usize,
 }
 
-/// Eine Funktionsdefinition mit ihren Kommandos und ihrem Rohtext.
+/// A function definition with its commands and raw text.
 #[derive(Debug, Clone)]
 pub struct Function {
-    /// Funktionsname (z.B. `build`, `package`).
+    /// Function name (e.g. `build`, `package`).
     pub name: String,
-    /// 1-basierte Zeilennummer der Definition.
+    /// 1-based line number of the definition.
     pub line: usize,
-    /// Kommandos im Funktionsrumpf (rekursiv eingesammelt).
+    /// Commands in the function body (collected recursively).
     pub commands: Vec<Command>,
-    /// Roher Quelltext des Funktionsrumpfs (für heuristische Regeln).
+    /// Raw source text of the function body (for heuristic rules).
     pub body_text: String,
 }
 
-/// Ein einzelnes Kommando (erstes Wort + Argumente).
+/// A single command (first word + arguments).
 #[derive(Debug, Clone)]
 pub struct Command {
-    /// Kommandoname (erstes Wort), z.B. `curl`, `sudo`.
+    /// Command name (first word), e.g. `curl`, `sudo`.
     pub name: String,
-    /// Argumentwörter (Quotes entfernt, soweit möglich).
+    /// Argument words (quotes removed where possible).
     pub args: Vec<String>,
-    /// 1-basierte Zeilennummer.
+    /// 1-based line number.
     pub line: usize,
-    /// Roher Quelltext des Kommandos.
+    /// Raw source text of the command.
     pub text: String,
 }
 
 impl Command {
-    /// Vollständiger Befehl als `name arg1 arg2 …` (aus name/args rekonstruiert).
+    /// Full command as `name arg1 arg2 …` (reconstructed from name/args).
     pub fn joined(&self) -> String {
         if self.args.is_empty() {
             self.name.clone()

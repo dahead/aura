@@ -1,5 +1,5 @@
-//! Analyse-Engine: führt alle Regeln über einen PKGBUILD-Kontext aus und
-//! aggregiert die Funde.
+//! Analysis engine: runs all rules over a PKGBUILD context and aggregates the
+//! findings.
 
 pub mod rule;
 pub mod rules;
@@ -12,22 +12,22 @@ use serde::Serialize;
 
 use crate::parser::PkgModel;
 
-/// Eingabekontext für die Regeln: alles, was eine Regel zur Beurteilung braucht.
+/// Input context for the rules: everything a rule needs to make a judgement.
 pub struct ScanContext<'a> {
-    /// Bezeichnung der Quelle (Dateipfad, Paketname, `<stdin>`).
+    /// Source label (file path, package name, `<stdin>`).
     pub source_name: String,
-    /// Roher PKGBUILD-Quelltext.
+    /// Raw PKGBUILD source text.
     pub raw: &'a str,
-    /// Aus dem AST extrahiertes Modell.
+    /// Model extracted from the AST.
     pub model: PkgModel,
-    /// Zusätzliche Skripte, die mit dem Paket ausgeliefert werden und als root
-    /// laufen können (typischerweise die `.install`-Datei): (Name, Inhalt).
+    /// Extra scripts shipped with the package that may run as root (typically
+    /// the `.install` file): (name, content).
     pub extra_scripts: Vec<(String, String)>,
 }
 
 impl<'a> ScanContext<'a> {
-    /// Iteriert über `(Name, Inhalt)` aller relevanten Skripte inklusive des
-    /// PKGBUILD selbst.
+    /// Iterates over `(name, content)` of all relevant scripts, including the
+    /// PKGBUILD itself.
     pub fn all_scripts(&self) -> impl Iterator<Item = (&str, &str)> {
         std::iter::once(("PKGBUILD", self.raw)).chain(
             self.extra_scripts
@@ -37,28 +37,27 @@ impl<'a> ScanContext<'a> {
     }
 }
 
-/// Das Gesamtergebnis einer Analyse.
+/// The overall result of an analysis.
 #[derive(Debug, Serialize)]
 pub struct Report {
-    /// Bezeichnung der geprüften Quelle.
+    /// Label of the inspected source.
     pub source: String,
-    /// Alle Funde, sortiert nach Schweregrad (absteigend), dann Zeile.
+    /// All findings, sorted by severity (descending), then line.
     pub findings: Vec<Finding>,
-    /// Aufsummierter Risiko-Score.
+    /// Aggregated risk score.
     pub score: u32,
-    /// Höchster aufgetretener Schweregrad (falls vorhanden).
+    /// Highest severity encountered (if any).
     pub highest_severity: Option<Severity>,
 }
 
 impl Report {
-    /// Exit-Code gemäß Schweregrad-Politik.
+    /// Exit code according to the severity policy.
     pub fn exit_code(&self) -> i32 {
         severity::exit_code_for(self.highest_severity)
     }
 
-    /// Sortiert die Funde (höchster Schweregrad zuerst, dann Zeile) und
-    /// berechnet Score und höchsten Schweregrad neu. Nach dem Anhängen oder
-    /// Filtern von Funden aufrufen.
+    /// Sorts the findings (highest severity first, then line) and recomputes the
+    /// score and highest severity. Call after appending or filtering findings.
     pub fn recompute(&mut self) {
         self.findings.sort_by(|a, b| {
             b.severity
@@ -71,7 +70,7 @@ impl Report {
     }
 }
 
-/// Führt alle registrierten Regeln über den Kontext aus.
+/// Runs all registered rules over the context.
 pub fn analyze(ctx: &ScanContext) -> Report {
     let mut findings = Vec::new();
     for rule in rules::all_rules() {

@@ -1,10 +1,10 @@
-//! Diff-Analyse: Vergleich eines PKGBUILD mit seiner Vorversion aus der
-//! AUR-Git-Historie.
+//! Diff analysis: comparing a PKGBUILD with its previous version from the AUR
+//! git history.
 //!
-//! Der reale AUR-Malware-Vorfall fiel durch den Diff zur Vorversion auf
-//! (neu hinzugefügtes `install=`, neue `depends`, neue `.install`-Datei). Dieses
-//! Modul beschafft die Vorversion, bestimmt neu hinzugefügte Zeilen und meldet
-//! sicherheitsrelevante strukturelle Änderungen.
+//! The real AUR malware incident was spotted through the diff against the
+//! previous version (newly added `install=`, new `depends`, new `.install`
+//! file). This module fetches the previous version, determines newly added
+//! lines, and reports security-relevant structural changes.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -16,13 +16,13 @@ use similar::{ChangeTag, TextDiff};
 use crate::analysis::{Finding, Severity};
 use crate::parser::{Assignment, PkgModel};
 
-/// Paketmanager-Runtimes, deren *neues* Auftauchen als Abhängigkeit verdächtig
-/// ist (sie ermöglichen Nachinstallation von Fremdcode).
+/// Package-manager runtimes whose *new* appearance as a dependency is
+/// suspicious (they enable pulling in third-party code).
 const RUNTIME_DEPS: [&str; 9] = [
     "bun", "deno", "nodejs", "npm", "yarn", "pnpm", "python-pip", "python-pipx", "node",
 ];
 
-/// Ein bei Drop automatisch gelöschtes Temp-Verzeichnis.
+/// A temp directory removed automatically on drop.
 struct TempDir(PathBuf);
 
 impl Drop for TempDir {
@@ -31,25 +31,25 @@ impl Drop for TempDir {
     }
 }
 
-/// Ein AUR-Git-Checkout: das ausgecheckte (neue) PKGBUILD liegt im Verzeichnis,
-/// `previous_pkgbuild` ist der Inhalt der Vorversion (falls vorhanden).
+/// An AUR git checkout: the checked-out (new) PKGBUILD lives in the directory,
+/// `previous_pkgbuild` is the content of the previous version (if any).
 pub struct AurCheckout {
     dir: TempDir,
     pub previous_pkgbuild: Option<String>,
 }
 
 impl AurCheckout {
-    /// Pfad zum ausgecheckten Arbeitsbaum (enthält PKGBUILD + ggf. `.install`).
+    /// Path to the checked-out work tree (contains PKGBUILD + any `.install`).
     pub fn path(&self) -> &Path {
         &self.dir.0
     }
 }
 
-/// Klont das AUR-Git-Repo von `pkg` flach (Tiefe 2) und liest die Vorversion des
-/// PKGBUILD. Gibt einen Checkout zurück, dessen Arbeitsbaum die neue Version ist.
+/// Shallow-clones (depth 2) the AUR git repo of `pkg` and reads the previous
+/// version of the PKGBUILD. Returns a checkout whose work tree is the new version.
 pub fn aur_checkout(pkg: &str) -> Result<AurCheckout> {
     if pkg.is_empty() || pkg.contains('/') || pkg.contains("..") {
-        bail!("ungültiger Paketname: {pkg:?}");
+        bail!("invalid package name: {pkg:?}");
     }
     ensure_git_available()?;
 
@@ -59,13 +59,13 @@ pub fn aur_checkout(pkg: &str) -> Result<AurCheckout> {
         .args(["clone", "--depth", "2", "--quiet", &url])
         .arg(&dir.0)
         .status()
-        .context("git clone konnte nicht gestartet werden")?;
+        .context("failed to start git clone")?;
     if !status.success() {
-        bail!("AUR-Git-Repo für `{pkg}` konnte nicht geklont werden (existiert das Paket?)");
+        bail!("failed to clone the AUR git repo for `{pkg}` (does the package exist?)");
     }
 
-    // Vorversion: PKGBUILD aus dem vorletzten Commit. Schlägt fehl, wenn es nur
-    // einen Commit gibt — dann existiert keine Vorversion.
+    // Previous version: PKGBUILD from the second-to-last commit. Fails when there
+    // is only a single commit — then no previous version exists.
     let previous_pkgbuild = git_show(&dir.0, "HEAD~1:PKGBUILD").ok();
 
     Ok(AurCheckout {
@@ -81,7 +81,7 @@ fn ensure_git_available() -> Result<()> {
         .map(|o| o.status.success())
         .unwrap_or(false);
     if !ok {
-        bail!("`git` wurde nicht gefunden — für den Diff-Modus (--diff) wird git benötigt");
+        bail!("`git` was not found — the diff mode (--diff) requires git");
     }
     Ok(())
 }
@@ -93,7 +93,7 @@ fn make_temp_dir(pkg: &str) -> Result<TempDir> {
         .unwrap_or(0);
     let path = std::env::temp_dir().join(format!("aura-diff-{pkg}-{}-{nanos}", std::process::id()));
     std::fs::create_dir_all(&path)
-        .with_context(|| format!("Temp-Verzeichnis {} konnte nicht angelegt werden", path.display()))?;
+        .with_context(|| format!("failed to create temp directory {}", path.display()))?;
     Ok(TempDir(path))
 }
 
@@ -103,15 +103,15 @@ fn git_show(dir: &Path, object: &str) -> Result<String> {
         .arg(dir)
         .args(["show", object])
         .output()
-        .context("git show fehlgeschlagen")?;
+        .context("git show failed")?;
     if !out.status.success() {
-        bail!("git show {object} fehlgeschlagen");
+        bail!("git show {object} failed");
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// Liefert die 1-basierten Zeilennummern, die in `new` gegenüber `old` neu
-/// hinzugekommen sind.
+/// Returns the 1-based line numbers that are newly added in `new` relative to
+/// `old`.
 pub fn added_lines(old: &str, new: &str) -> BTreeSet<usize> {
     let diff = TextDiff::from_lines(old, new);
     let mut added = BTreeSet::new();
@@ -125,7 +125,7 @@ pub fn added_lines(old: &str, new: &str) -> BTreeSet<usize> {
     added
 }
 
-/// Basisname einer Abhängigkeit ohne Versionsbedingung (`python>=3` → `python`).
+/// Base name of a dependency without a version constraint (`python>=3` → `python`).
 fn dep_base_name(value: &str) -> &str {
     let end = value
         .find(['>', '<', '=', ':'])
@@ -133,11 +133,11 @@ fn dep_base_name(value: &str) -> &str {
     value[..end].trim()
 }
 
-/// Meldet sicherheitsrelevante strukturelle Änderungen zwischen zwei Versionen.
+/// Reports security-relevant structural changes between two versions.
 pub fn analyze_changes(old: &PkgModel, new: &PkgModel) -> Vec<Finding> {
     let mut out = Vec::new();
 
-    // 1) Neu hinzugefügter Install-Hook.
+    // 1) Newly added install hook.
     if old.assignment("install").is_none()
         && let Some(install) = new.assignment("install")
     {
@@ -146,7 +146,7 @@ pub fn analyze_changes(old: &PkgModel, new: &PkgModel) -> Vec<Finding> {
                 "diff/new-install-hook",
                 Severity::Medium,
                 format!(
-                    "Gegenüber der Vorversion neu hinzugefügter Install-Hook `{}` (läuft als root)",
+                    "Install hook `{}` newly added relative to the previous version (runs as root)",
                     install.values.first().map(String::as_str).unwrap_or("")
                 ),
             )
@@ -155,7 +155,7 @@ pub fn analyze_changes(old: &PkgModel, new: &PkgModel) -> Vec<Finding> {
         );
     }
 
-    // 2) Neue Abhängigkeiten.
+    // 2) New dependencies.
     for dep_field in ["depends", "makedepends", "checkdepends", "optdepends"] {
         let old_vals = values_of(old, dep_field);
         if let Some(new_assign) = new.assignment(dep_field) {
@@ -167,7 +167,7 @@ pub fn analyze_changes(old: &PkgModel, new: &PkgModel) -> Vec<Finding> {
                 let is_runtime = RUNTIME_DEPS.contains(&base);
                 let severity = if is_runtime { Severity::Medium } else { Severity::Info };
                 let note = if is_runtime {
-                    " (Paketmanager-Runtime — ermöglicht Nachinstallation von Fremdcode)"
+                    " (package-manager runtime — enables pulling in third-party code)"
                 } else {
                     ""
                 };
@@ -175,7 +175,7 @@ pub fn analyze_changes(old: &PkgModel, new: &PkgModel) -> Vec<Finding> {
                     Finding::new(
                         "diff/new-dependency",
                         severity,
-                        format!("Neue Abhängigkeit `{value}` in {dep_field}{note}"),
+                        format!("New dependency `{value}` in {dep_field}{note}"),
                     )
                     .at_line(new_assign.line)
                     .mark_new(),
@@ -184,7 +184,7 @@ pub fn analyze_changes(old: &PkgModel, new: &PkgModel) -> Vec<Finding> {
         }
     }
 
-    // 3) Neue/geänderte Quellen.
+    // 3) New/changed sources.
     for new_assign in new
         .assignments
         .iter()
@@ -201,7 +201,7 @@ pub fn analyze_changes(old: &PkgModel, new: &PkgModel) -> Vec<Finding> {
                 Finding::new(
                     "diff/changed-source",
                     severity,
-                    format!("Neue/geänderte Quelle gegenüber der Vorversion: `{value}`"),
+                    format!("New/changed source relative to the previous version: `{value}`"),
                 )
                 .at_line(new_assign.line)
                 .mark_new(),
@@ -227,11 +227,11 @@ mod tests {
     #[test]
     fn added_lines_detects_insertions() {
         let old = "a\nb\nc\n";
-        let new = "a\nNEU1\nb\nNEU2\nc\n";
+        let new = "a\nNEW1\nb\nNEW2\nc\n";
         let added = added_lines(old, new);
-        assert!(added.contains(&2)); // NEU1
-        assert!(added.contains(&4)); // NEU2
-        assert!(!added.contains(&1)); // a unverändert
+        assert!(added.contains(&2)); // NEW1
+        assert!(added.contains(&4)); // NEW2
+        assert!(!added.contains(&1)); // a unchanged
     }
 
     #[test]
@@ -247,12 +247,12 @@ mod tests {
         assert!(ids.contains(&"diff/new-install-hook"));
         assert!(ids.contains(&"diff/new-dependency"));
 
-        // Der neue bun-Dep muss Medium sein (Runtime), und alle Diff-Funde
-        // sind als neu markiert.
+        // The new bun dependency must be Medium (runtime), and all diff findings
+        // are marked as new.
         let bun = findings
             .iter()
             .find(|f| f.rule_id == "diff/new-dependency" && f.message.contains("bun"))
-            .expect("bun-Fund");
+            .expect("bun finding");
         assert_eq!(bun.severity, Severity::Medium);
         assert!(findings.iter().all(|f| f.new_line));
     }

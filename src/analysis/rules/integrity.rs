@@ -1,4 +1,4 @@
-//! Regeln zur Integrität der Quellen.
+//! Source-integrity rules.
 
 use super::super::rule::Finding;
 use super::super::severity::Severity;
@@ -7,8 +7,7 @@ use super::source_assignments;
 
 const VCS_PREFIXES: [&str; 5] = ["git+", "svn+", "hg+", "bzr+", "fossil+"];
 
-/// Entfernt einen evtl. vorhandenen `name::`-Umbenennungspräfix einer
-/// source-Angabe.
+/// Strips a possible `name::` rename prefix from a source entry.
 fn strip_rename(value: &str) -> &str {
     match value.split_once("::") {
         Some((_, rest)) => rest,
@@ -32,16 +31,14 @@ pub fn insecure_source_url(ctx: &ScanContext) -> Vec<Finding> {
     for a in source_assignments(ctx) {
         for value in &a.values {
             let url = strip_rename(value);
-            // http:// auch innerhalb von git+http:// erfassen.
+            // Also catch http:// inside git+http://.
             if url.starts_with("http://") || url.starts_with("git+http://") || url.starts_with("ftp://")
             {
                 out.push(
                     Finding::new(
                         "integrity/insecure-source-url",
                         Severity::Medium,
-                        format!(
-                            "Quelle `{value}` nutzt eine unverschlüsselte Verbindung (MITM-Risiko)"
-                        ),
+                        format!("Source `{value}` uses an unencrypted connection (MITM risk)"),
                     )
                     .at_line(a.line)
                     .with_snippet(value),
@@ -53,8 +50,7 @@ pub fn insecure_source_url(ctx: &ScanContext) -> Vec<Finding> {
 }
 
 pub fn skip_checksum(ctx: &ScanContext) -> Vec<Finding> {
-    // Gibt es eine heruntergeladene Nicht-VCS-Quelle, für die eine Prüfsumme
-    // sinnvoll wäre?
+    // Is there a downloaded non-VCS source for which a checksum would make sense?
     let has_remote_tarball = source_assignments(ctx)
         .flat_map(|a| a.values.iter())
         .any(|v| is_remote_non_vcs(strip_rename(v)));
@@ -71,7 +67,7 @@ pub fn skip_checksum(ctx: &ScanContext) -> Vec<Finding> {
                     "integrity/skip-checksum",
                     Severity::Medium,
                     format!(
-                        "`{}` enthält SKIP — die Integritätsprüfung einer heruntergeladenen Quelle ist deaktiviert",
+                        "`{}` contains SKIP — the integrity check for a downloaded source is disabled",
                         a.name
                     ),
                 )
@@ -95,7 +91,7 @@ pub fn unpinned_vcs(ctx: &ScanContext) -> Vec<Finding> {
                             "integrity/unpinned-vcs",
                             Severity::Low,
                             format!(
-                                "VCS-Quelle `{value}` ist nicht auf einen Commit/Tag fixiert — der Inhalt kann sich ändern"
+                                "VCS source `{value}` is not pinned to a commit/tag — its content can change"
                             ),
                         )
                         .at_line(a.line)

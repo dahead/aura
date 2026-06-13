@@ -1,4 +1,4 @@
-//! Regeln zu Privilegien und Systemmanipulation.
+//! Privilege and system-tampering rules.
 
 use std::sync::LazyLock;
 
@@ -9,35 +9,35 @@ use super::super::severity::Severity;
 use super::super::ScanContext;
 use super::scan_regex;
 
-/// Kommandos, die typischerweise schreiben/verändern.
+/// Commands that typically write/modify.
 const WRITE_COMMANDS: [&str; 14] = [
     "install", "cp", "mv", "ln", "dd", "tee", "mkdir", "rmdir", "rm", "touch", "chmod", "chown",
     "chgrp", "mknod",
 ];
 
-/// Absolute Systempfade, in die ein PKGBUILD nicht direkt schreiben sollte
-/// (Schreibziele gehören unter `$pkgdir`).
+/// Absolute system paths a PKGBUILD should not write to directly (write targets
+/// belong under `$pkgdir`).
 static SENSITIVE_ABS_PATH: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^/(etc|usr|bin|sbin|boot|lib|lib64|opt|root|srv|var|home)(/|$)")
-        .expect("gültige Regex")
+        .expect("valid regex")
 });
 
-/// Schreibende Umleitung in einen Systempfad, z.B. `> /etc/...`.
+/// A write redirection into a system path, e.g. `> /etc/...`.
 static REDIRECT_TO_SYSTEM: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#">>?\s*['"]?(/(?:etc|usr|bin|sbin|boot|lib|opt|root|var)/)"#).expect("gültige Regex")
+    Regex::new(r#">>?\s*['"]?(/(?:etc|usr|bin|sbin|boot|lib|opt|root|var)/)"#).expect("valid regex")
 });
 
-/// Klar sicherheitskritische Ziele (Backdoor/Persistenz).
+/// Clearly security-critical targets (backdoor/persistence).
 static SENSITIVE_TARGET: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(/etc/sudoers|/etc/shadow|/etc/passwd|authorized_keys|ld\.so\.preload|/etc/cron|\bcrontab\b)",
     )
-    .expect("gültige Regex")
+    .expect("valid regex")
 });
 
-/// setuid/setgid-Bit per chmod.
+/// setuid/setgid bit via chmod.
 static SETUID_ARG: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^([ugoa]*\+s|[2467][0-7]{3})$").expect("gültige Regex"));
+    LazyLock::new(|| Regex::new(r"^([ugoa]*\+s|[2467][0-7]{3})$").expect("valid regex"));
 
 fn refers_to_destdir(s: &str) -> bool {
     s.contains("$pkgdir")
@@ -58,7 +58,7 @@ pub fn sudo_in_build(ctx: &ScanContext) -> Vec<Finding> {
                     "privilege/sudo-in-build",
                     Severity::High,
                     format!(
-                        "`{}` wird in {where_} aufgerufen — Build-Funktionen sollten keine Root-Rechte anfordern",
+                        "`{}` is invoked in {where_} — build functions should not request root privileges",
                         cmd.name
                     ),
                 )
@@ -73,7 +73,7 @@ pub fn sudo_in_build(ctx: &ScanContext) -> Vec<Finding> {
 pub fn write_outside_destdir(ctx: &ScanContext) -> Vec<Finding> {
     let mut out = Vec::new();
 
-    // 1) Schreibkommandos mit absolutem Systempfad als Argument.
+    // 1) Write commands with an absolute system path as an argument.
     for (func, cmd) in ctx.model.all_commands() {
         if !WRITE_COMMANDS.contains(&cmd.name.as_str()) {
             continue;
@@ -90,40 +90,40 @@ pub fn write_outside_destdir(ctx: &ScanContext) -> Vec<Finding> {
                         "privilege/write-outside-destdir",
                         Severity::High,
                         format!(
-                            "`{}` schreibt in {where_} nach `{arg}` — außerhalb von $pkgdir/$srcdir",
+                            "`{}` writes in {where_} to `{arg}` — outside of $pkgdir/$srcdir",
                             cmd.name
                         ),
                     )
                     .at_line(cmd.line)
                     .with_snippet(&cmd.text),
                 );
-                break; // ein Fund pro Kommando genügt
+                break; // one finding per command is enough
             }
         }
     }
 
-    // 2) Umleitungen in Systempfade (vom AST-Kommando-Modell nicht erfasst).
+    // 2) Redirections into system paths (not captured by the AST command model).
     out.extend(scan_regex(
         ctx,
         &REDIRECT_TO_SYSTEM,
         "privilege/write-outside-destdir",
         Severity::High,
-        "Umleitung schreibt in einen Systempfad außerhalb von $pkgdir",
+        "Redirection writes to a system path outside of $pkgdir",
     ));
 
     out
 }
 
 pub fn sensitive_target(ctx: &ScanContext) -> Vec<Finding> {
-    // Wie scan_regex, aber Zeilen werden übersprungen, die den sensiblen Pfad
-    // unter $pkgdir/$srcdir adressieren — das ist legitimes Packaging
-    // (z.B. `install ... "$pkgdir"/etc/cron.daily/foo`), keine Manipulation des
-    // laufenden Systems.
+    // Like scan_regex, but lines that address the sensitive path under
+    // $pkgdir/$srcdir are skipped — that is legitimate packaging
+    // (e.g. `install ... "$pkgdir"/etc/cron.daily/foo`), not tampering with the
+    // running system.
     let mut out = Vec::new();
     for (script, content) in ctx.all_scripts() {
         for (idx, line) in content.lines().enumerate() {
             if SENSITIVE_TARGET.is_match(line) && !refers_to_destdir(line) {
-                let msg = "Zugriff auf eine sicherheitskritische Systemdatei (mögliche Backdoor/Persistenz)";
+                let msg = "Access to a security-critical system file (possible backdoor/persistence)";
                 let msg = if script == "PKGBUILD" {
                     msg.to_string()
                 } else {
@@ -152,7 +152,7 @@ pub fn setuid(ctx: &ScanContext) -> Vec<Finding> {
                 Finding::new(
                     "privilege/setuid",
                     Severity::High,
-                    format!("`chmod` setzt in {where_} das setuid/setgid-Bit"),
+                    format!("`chmod` sets the setuid/setgid bit in {where_}"),
                 )
                 .at_line(cmd.line)
                 .with_snippet(&cmd.text),
@@ -173,7 +173,7 @@ pub fn install_hook(ctx: &ScanContext) -> Vec<Finding> {
                 "privilege/install-hook",
                 Severity::Low,
                 format!(
-                    "Install-Hook `{name}` läuft mit Root-Rechten bei (De-)Installation — Inhalt prüfen"
+                    "Install hook `{name}` runs with root privileges on (un)installation — review its content"
                 ),
             ));
         }

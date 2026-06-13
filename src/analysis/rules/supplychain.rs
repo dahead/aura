@@ -1,5 +1,4 @@
-//! Regeln zu Supply-Chain-Risiken: Nachinstallation von Paketen zur Bau-/
-//! Installationszeit.
+//! Supply-chain rules: pulling in packages at build/install time.
 
 use std::sync::LazyLock;
 
@@ -9,24 +8,23 @@ use super::super::rule::Finding;
 use super::super::severity::Severity;
 use super::super::ScanContext;
 
-/// Paketmanager, die zur Laufzeit Pakete aus dem Netz nachziehen und damit
-/// ungeprüften Fremdcode laden/ausführen.
+/// Package managers that fetch packages from the network at run time and thus
+/// load/execute unverified third-party code.
 ///
-/// Dies ist der Kern des AUR-Malware-Vorfalls von 2025: ein `.install`-Hook,
-/// der als root `bun add …` ausführt.
+/// This is the core of the 2025 AUR malware incident: an `.install` hook that
+/// runs `bun add …` as root.
 static RUNTIME_INSTALL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"\b(?:npm|pnpm|yarn)\s+(?:install|add|i|exec)\b|\bbun\s+(?:add|install|x)\b|\b(?:npx|bunx)\b|\b(?:pip|pip3)\s+install\b|\bpython[0-9.]*\s+-m\s+pip\s+install\b|\bgem\s+install\b|\bcargo\s+install\b|\bgo\s+(?:install|get)\b|\bcomposer\s+(?:require|install|global)\b|\bdeno\s+(?:install|cache)\b",
     )
-    .expect("gültige Regex")
+    .expect("valid regex")
 });
 
 pub fn runtime_package_install(ctx: &ScanContext) -> Vec<Finding> {
     let mut out = Vec::new();
     for (script, content) in ctx.all_scripts() {
-        // Ein Treffer im PKGBUILD läuft zur Bauzeit (High); ein Treffer in einem
-        // Zusatzskript (`.install`-Hook) läuft als root bei (De-)Installation
-        // (Critical).
+        // A match in the PKGBUILD runs at build time (High); a match in an extra
+        // script (`.install` hook) runs as root on (un)installation (Critical).
         let in_install_hook = script != "PKGBUILD";
         for (idx, line) in content.lines().enumerate() {
             if !RUNTIME_INSTALL.is_match(line) {
@@ -35,7 +33,7 @@ pub fn runtime_package_install(ctx: &ScanContext) -> Vec<Finding> {
             let (severity, context) = if in_install_hook {
                 (
                     Severity::Critical,
-                    format!(" im Install-Hook `{script}` (läuft als root bei Installation)"),
+                    format!(" in install hook `{script}` (runs as root on installation)"),
                 )
             } else {
                 (Severity::High, String::new())
@@ -45,7 +43,7 @@ pub fn runtime_package_install(ctx: &ScanContext) -> Vec<Finding> {
                     "supplychain/runtime-package-install",
                     severity,
                     format!(
-                        "Paketmanager zieht zur Bau-/Installationszeit Pakete aus dem Netz nach{context} — lädt und führt ungeprüften Fremdcode aus"
+                        "Package manager pulls packages from the network at build/install time{context} — loads and executes unverified third-party code"
                     ),
                 )
                 .at_line(idx + 1)

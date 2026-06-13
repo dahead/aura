@@ -1,4 +1,4 @@
-//! PKGBUILD aus einer lokalen Datei oder einem Verzeichnis laden.
+//! Loading a PKGBUILD from a local file or directory.
 
 use std::path::{Path, PathBuf};
 
@@ -6,18 +6,18 @@ use anyhow::{bail, Context, Result};
 
 use super::LoadedPkgbuild;
 
-/// Lädt das PKGBUILD aus `path`.
+/// Loads the PKGBUILD from `path`.
 ///
-/// - Ist `path` ein Verzeichnis, wird die darin liegende `PKGBUILD`-Datei genutzt.
-/// - Ist `path` eine Datei, wird sie direkt gelesen.
+/// - If `path` is a directory, the `PKGBUILD` file inside it is used.
+/// - If `path` is a file, it is read directly.
 ///
-/// In beiden Fällen werden im selben Verzeichnis liegende `*.install`-Dateien als
-/// Zusatzskripte eingelesen.
+/// In both cases, `*.install` files in the same directory are read as extra
+/// scripts.
 pub fn load(path: &Path) -> Result<LoadedPkgbuild> {
     let pkgbuild_path = if path.is_dir() {
         let candidate = path.join("PKGBUILD");
         if !candidate.is_file() {
-            bail!("kein PKGBUILD in Verzeichnis {} gefunden", path.display());
+            bail!("no PKGBUILD found in directory {}", path.display());
         }
         candidate
     } else {
@@ -25,7 +25,7 @@ pub fn load(path: &Path) -> Result<LoadedPkgbuild> {
     };
 
     let content = std::fs::read_to_string(&pkgbuild_path)
-        .with_context(|| format!("PKGBUILD {} konnte nicht gelesen werden", pkgbuild_path.display()))?;
+        .with_context(|| format!("failed to read PKGBUILD {}", pkgbuild_path.display()))?;
 
     let dir = pkgbuild_path.parent().unwrap_or(Path::new("."));
     let extra_scripts = collect_install_scripts(dir);
@@ -37,7 +37,7 @@ pub fn load(path: &Path) -> Result<LoadedPkgbuild> {
     })
 }
 
-/// Sammelt `*.install`-Dateien aus dem Verzeichnis.
+/// Collects `*.install` files from the directory.
 fn collect_install_scripts(dir: &Path) -> Vec<(String, String)> {
     let mut scripts = Vec::new();
     let Ok(entries) = std::fs::read_dir(dir) else {

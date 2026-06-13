@@ -1,15 +1,15 @@
-//! Beschaffung des zu prüfenden PKGBUILD aus verschiedenen Quellen.
+//! Obtaining the PKGBUILD to inspect from various sources.
 
 pub mod aur;
 pub mod local;
 pub mod stdin;
 
-/// Ein geladenes PKGBUILD samt evtl. mitgelieferter Zusatzskripte.
+/// A loaded PKGBUILD together with any shipped extra scripts.
 pub struct LoadedPkgbuild {
-    /// Bezeichnung der Quelle für den Report.
+    /// Source label for the report.
     pub source_name: String,
-    /// Roher PKGBUILD-Inhalt.
+    /// Raw PKGBUILD content.
     pub content: String,
-    /// Zusatzskripte (z.B. `.install`), die als root laufen können: (Name, Inhalt).
+    /// Extra scripts (e.g. `.install`) that may run as root: (name, content).
     pub extra_scripts: Vec<(String, String)>,
 }

@@ -1,4 +1,4 @@
-//! Menschlich lesbarer, optional farbiger Terminal-Bericht.
+//! Human-readable, optionally colored terminal report.
 
 use std::fmt::Write;
 
@@ -27,7 +27,7 @@ fn paint(text: &str, style: Style, use_color: bool) -> String {
 pub fn render(report: &Report, min_severity: Severity, use_color: bool) -> String {
     let mut out = String::new();
 
-    let _ = writeln!(out, "PKGBUILD-Sicherheitsbericht: {}", report.source);
+    let _ = writeln!(out, "PKGBUILD security report: {}", report.source);
 
     let shown: Vec<_> = report
         .findings
@@ -39,7 +39,7 @@ pub fn render(report: &Report, min_severity: Severity, use_color: bool) -> Strin
         let _ = writeln!(
             out,
             "{}",
-            paint("✓ Keine Auffälligkeiten gefunden.", Style::new().green().bold(), use_color)
+            paint("✓ No issues found.", Style::new().green().bold(), use_color)
         );
         return out;
     }
@@ -47,11 +47,11 @@ pub fn render(report: &Report, min_severity: Severity, use_color: bool) -> Strin
     for f in &shown {
         let badge = format!("[{}]", f.severity.label());
         let loc = match f.line {
-            Some(l) => format!("Zeile {l}"),
+            Some(l) => format!("line {l}"),
             None => "—".to_string(),
         };
         let new_marker = if f.new_line {
-            paint("[NEU] ", Style::new().green().bold(), use_color)
+            paint("[NEW] ", Style::new().green().bold(), use_color)
         } else {
             String::new()
         };
@@ -69,10 +69,10 @@ pub fn render(report: &Report, min_severity: Severity, use_color: bool) -> Strin
         }
     }
 
-    // Zusammenfassung
+    // Summary
     let hidden = report.findings.len() - shown.len();
     let _ = writeln!(out);
-    let _ = write!(out, "Zusammenfassung: {} Fund(e)", report.findings.len());
+    let _ = write!(out, "Summary: {} finding(s)", report.findings.len());
     for sev in [
         Severity::Critical,
         Severity::High,
@@ -85,19 +85,23 @@ pub fn render(report: &Report, min_severity: Severity, use_color: bool) -> Strin
             let _ = write!(out, ", {}", paint(&format!("{n}× {}", sev.label()), style_for(sev), use_color));
         }
     }
-    let _ = writeln!(out, " — Score {}", report.score);
+    let _ = writeln!(out, " — score {}", report.score);
     if hidden > 0 {
-        let _ = writeln!(out, "({hidden} unterhalb von {} ausgeblendet)", min_severity.label());
+        let _ = writeln!(out, "({hidden} below {} hidden)", min_severity.label());
     }
 
     let verdict = match report.highest_severity {
-        Some(Severity::Critical) | Some(Severity::High) => {
-            paint("VERDIKT: gefährlich — nicht ohne sorgfältige Prüfung installieren", Style::new().bright_red().bold(), use_color)
-        }
-        Some(Severity::Medium) => {
-            paint("VERDIKT: auffällig — vor Installation prüfen", Style::new().yellow().bold(), use_color)
-        }
-        _ => paint("VERDIKT: unauffällig", Style::new().green(), use_color),
+        Some(Severity::Critical) | Some(Severity::High) => paint(
+            "VERDICT: dangerous — do not install without careful review",
+            Style::new().bright_red().bold(),
+            use_color,
+        ),
+        Some(Severity::Medium) => paint(
+            "VERDICT: suspicious — review before installing",
+            Style::new().yellow().bold(),
+            use_color,
+        ),
+        _ => paint("VERDICT: unremarkable", Style::new().green(), use_color),
     };
     let _ = writeln!(out, "{verdict}");
 

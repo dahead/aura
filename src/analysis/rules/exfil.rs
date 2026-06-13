@@ -1,4 +1,4 @@
-//! Regeln zu Netzwerkzugriff und Datenabfluss (Exfiltration).
+//! Rules for network access and data exfiltration.
 
 use std::sync::LazyLock;
 
@@ -13,20 +13,20 @@ const NET_COMMANDS: [&str; 10] = [
     "curl", "wget", "git", "svn", "hg", "scp", "rsync", "ftp", "nc", "ncat",
 ];
 
-/// Umgebung/Geheimnisse werden an einen entfernten Host gepiped.
+/// Environment/secrets piped to a remote host.
 static EXFIL_PIPE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?:\b(?:env|printenv)\b[^|\n]*\||(?:\.ssh/|id_rsa|\.aws/|\.gnupg|\.netrc|/etc/passwd|/etc/shadow)[^|\n]*\|)\s*(?:curl|wget|nc|ncat|ssh|nslookup)\b",
     )
-    .expect("gültige Regex")
+    .expect("valid regex")
 });
 
-/// curl/wget lädt Umgebung/Geheimnisse als Daten hoch.
+/// curl/wget uploading environment/secrets as data.
 static EXFIL_UPLOAD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"\b(?:curl|wget)\b[^\n]*(?:-d|--data(?:-binary|-raw)?|-F|--form|-T|--upload-file)\b[^\n]*(?:\$\(\s*env|\$HOME/\.ssh|/\.ssh/|id_rsa|\$\(\s*cat)",
     )
-    .expect("gültige Regex")
+    .expect("valid regex")
 });
 
 pub fn network_in_package(ctx: &ScanContext) -> Vec<Finding> {
@@ -39,7 +39,7 @@ pub fn network_in_package(ctx: &ScanContext) -> Vec<Finding> {
                         "net/network-in-package",
                         Severity::Medium,
                         format!(
-                            "`{}` greift in package() auf das Netzwerk zu — Paketierung sollte nichts herunterladen",
+                            "`{}` accesses the network in package() — packaging should not download anything",
                             cmd.name
                         ),
                     )
@@ -58,14 +58,14 @@ pub fn env_to_remote(ctx: &ScanContext) -> Vec<Finding> {
         &EXFIL_PIPE,
         "exfil/env-to-remote",
         Severity::High,
-        "Umgebungsvariablen/Geheimnisse werden an einen entfernten Host gesendet",
+        "Environment variables/secrets are sent to a remote host",
     );
     out.extend(scan_regex(
         ctx,
         &EXFIL_UPLOAD,
         "exfil/env-to-remote",
         Severity::High,
-        "Hochladen von Umgebung/Geheimnissen an einen entfernten Host",
+        "Uploading environment/secrets to a remote host",
     ));
     out
 }

@@ -1,4 +1,4 @@
-//! JSON-Ausgabe des Berichts.
+//! JSON output of the report.
 
 use serde::Serialize;
 

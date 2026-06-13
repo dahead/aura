@@ -1,4 +1,4 @@
-//! aura — Sicherheitsscanner für Archlinux-AUR-PKGBUILDs.
+//! aura — security scanner for Arch Linux AUR PKGBUILDs.
 
 mod analysis;
 mod cli;
@@ -19,15 +19,15 @@ use cli::{Cli, FormatArg};
 use input::LoadedPkgbuild;
 use report::Format;
 
-/// Exit-Code für operative Fehler (Laden/Parsen), abgegrenzt von den
-/// schweregradbasierten Codes 0/1/2 des Berichts.
+/// Exit code for operational errors (loading/parsing), distinct from the
+/// severity-based report codes 0/1/2.
 const EXIT_ERROR: u8 = 10;
 
 fn main() -> ExitCode {
     match run() {
         Ok(code) => ExitCode::from(code as u8),
         Err(e) => {
-            eprintln!("Fehler: {e:#}");
+            eprintln!("error: {e:#}");
             ExitCode::from(EXIT_ERROR)
         }
     }
@@ -35,6 +35,9 @@ fn main() -> ExitCode {
 
 fn run() -> Result<i32> {
     let cli = Cli::parse();
+
+    // Startup banner (stderr, so stdout stays clean for JSON/piping).
+    eprintln!("aura - {}", env!("CARGO_PKG_VERSION"));
 
     if cli.list_rules {
         for rule in analysis::rules::all_rules() {
@@ -63,8 +66,8 @@ fn run() -> Result<i32> {
     };
 
     if cli.only_new {
-        // Im Diff-Modus nur die neu eingeführten Funde betrachten — Score und
-        // Exit-Code spiegeln dann ausschließlich das wider, was sich änderte.
+        // In diff mode, keep only newly introduced findings — score and exit
+        // code then reflect solely what changed against the previous version.
         report.findings.retain(|f| f.new_line);
         report.recompute();
     }
@@ -84,14 +87,14 @@ fn run() -> Result<i32> {
     Ok(report.exit_code())
 }
 
-/// Diff-Modus: vergleicht das AUR-Paket mit seiner Vorversion.
+/// Diff mode: compare the AUR package against its previous version.
 fn run_diff(cli: &Cli) -> Result<analysis::Report> {
     let Some(pkg) = &cli.pkg else {
-        bail!("--diff benötigt --pkg <name> (Vergleich gegen die AUR-Git-Historie)");
+        bail!("--diff requires --pkg <name> (compare against the AUR git history)");
     };
 
     let checkout = diff::aur_checkout(pkg)?;
-    // Neue Version aus dem ausgecheckten Arbeitsbaum laden (inkl. .install-Hooks).
+    // Load the new version from the checked-out work tree (including .install hooks).
     let loaded = input::local::load(checkout.path())?;
     let model = parser::parse(&loaded.content)?;
     let ctx = ScanContext {
@@ -104,7 +107,7 @@ fn run_diff(cli: &Cli) -> Result<analysis::Report> {
 
     match &checkout.previous_pkgbuild {
         Some(prev) => {
-            // Funde auf neu hinzugefügten Zeilen markieren.
+            // Mark findings that sit on newly added lines.
             let added = diff::added_lines(prev, &loaded.content);
             for f in &mut report.findings {
                 if let Some(line) = f.line
@@ -113,7 +116,7 @@ fn run_diff(cli: &Cli) -> Result<analysis::Report> {
                     f.new_line = true;
                 }
             }
-            // Strukturelle Änderungen ergänzen.
+            // Append structural changes.
             let old_model = parser::parse(prev)?;
             let mut changes = diff::analyze_changes(&old_model, &ctx.model);
             report.findings.append(&mut changes);
@@ -121,7 +124,7 @@ fn run_diff(cli: &Cli) -> Result<analysis::Report> {
         }
         None => {
             eprintln!(
-                "Hinweis: keine Vorversion im AUR-Git gefunden (nur ein Commit) — zeige normale Analyse."
+                "note: no previous version found in the AUR git history (single commit) — showing the normal analysis."
             );
         }
     }
@@ -129,7 +132,7 @@ fn run_diff(cli: &Cli) -> Result<analysis::Report> {
     Ok(report)
 }
 
-/// Wählt anhand der CLI-Argumente die Eingabequelle aus.
+/// Selects the input source based on the CLI arguments.
 fn load_input(cli: &Cli) -> Result<LoadedPkgbuild> {
     if let Some(pkg) = &cli.pkg {
         return input::aur::load(pkg);
@@ -138,10 +141,10 @@ fn load_input(cli: &Cli) -> Result<LoadedPkgbuild> {
         Some("-") => input::stdin::load(),
         Some(path) => input::local::load(Path::new(path)),
         None => {
-            // Ohne Argument: stdin nutzen, sofern es kein Terminal ist.
+            // No argument: read stdin if it is not a terminal.
             if std::io::stdin().is_terminal() {
                 bail!(
-                    "keine Eingabe angegeben. Nutze einen PFAD, --pkg <name> oder pipe ein PKGBUILD über stdin (`-`)."
+                    "no input given. Provide a PATH, --pkg <name>, or pipe a PKGBUILD via stdin (`-`)."
                 );
             }
             input::stdin::load()

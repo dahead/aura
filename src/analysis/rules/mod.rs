@@ -1,4 +1,4 @@
-//! Regelkatalog v1 und die Registrierung aller Regeln.
+//! Rule catalog v1 and the registration of all rules.
 
 mod exfil;
 mod integrity;
@@ -12,8 +12,8 @@ use super::rule::{Finding, Rule};
 use super::severity::Severity;
 use super::ScanContext;
 
-/// Adapter, der eine freie Funktion als [`Rule`] nutzbar macht — hält den
-/// Regelkatalog kompakt, ohne pro Regel ein eigenes Struct zu brauchen.
+/// Adapter that lets a free function be used as a [`Rule`] — keeps the rule
+/// catalog compact without a dedicated struct per rule.
 pub struct FnRule {
     id: &'static str,
     description: &'static str,
@@ -44,95 +44,95 @@ const fn rule(
     }
 }
 
-/// Alle aktiven Regeln.
+/// All active rules.
 pub fn all_rules() -> Vec<Box<dyn Rule>> {
     vec![
-        // Remote-Code-Ausführung
+        // Remote code execution
         Box::new(rule(
             "rce/pipe-to-shell",
-            "Download direkt in eine Shell gepiped (curl|sh)",
+            "Download piped directly into a shell (curl|sh)",
             rce::pipe_to_shell,
         )),
         Box::new(rule(
             "rce/decode-to-shell",
-            "Dekodierte/obfuskierte Daten in eine Shell gepiped",
+            "Decoded/obfuscated data piped into a shell",
             rce::decode_to_shell,
         )),
-        Box::new(rule("rce/eval", "Verwendung von eval", rce::eval_usage)),
+        Box::new(rule("rce/eval", "Use of eval", rce::eval_usage)),
         Box::new(rule(
             "rce/reverse-shell",
-            "Reverse-Shell- oder Backdoor-Muster",
+            "Reverse-shell or backdoor pattern",
             rce::reverse_shell,
         )),
-        // Quell-Integrität
+        // Source integrity
         Box::new(rule(
             "integrity/insecure-source-url",
-            "source[] nutzt unverschlüsseltes http://",
+            "source[] uses unencrypted http://",
             integrity::insecure_source_url,
         )),
         Box::new(rule(
             "integrity/skip-checksum",
-            "Prüfsumme auf SKIP für eine heruntergeladene Quelle",
+            "Checksum set to SKIP for a downloaded source",
             integrity::skip_checksum,
         )),
         Box::new(rule(
             "integrity/unpinned-vcs",
-            "VCS-Quelle ohne fixierten Commit/Tag",
+            "VCS source without a pinned commit/tag",
             integrity::unpinned_vcs,
         )),
-        // Privilegien & Systemmanipulation
+        // Privilege & system tampering
         Box::new(rule(
             "privilege/sudo-in-build",
-            "sudo/su innerhalb einer Build-Funktion",
+            "sudo/su inside a build function",
             privilege::sudo_in_build,
         )),
         Box::new(rule(
             "privilege/write-outside-destdir",
-            "Schreibzugriff außerhalb von $pkgdir/$srcdir",
+            "Write outside of $pkgdir/$srcdir",
             privilege::write_outside_destdir,
         )),
         Box::new(rule(
             "privilege/sensitive-target",
-            "Manipulation sicherheitskritischer Systemdateien",
+            "Tampering with security-critical system files",
             privilege::sensitive_target,
         )),
         Box::new(rule(
             "privilege/setuid",
-            "Setzen des setuid/setgid-Bits",
+            "Setting the setuid/setgid bit",
             privilege::setuid,
         )),
         Box::new(rule(
             "privilege/install-hook",
-            "Paket enthält einen Install-Hook (läuft als root)",
+            "Package contains an install hook (runs as root)",
             privilege::install_hook,
         )),
-        // Supply-Chain
+        // Supply chain
         Box::new(rule(
             "supplychain/runtime-package-install",
-            "Paketmanager (npm/bun/pip/…) installiert zur Bau-/Installationszeit Pakete aus dem Netz",
+            "Package manager (npm/bun/pip/…) installs packages from the network at build/install time",
             supplychain::runtime_package_install,
         )),
-        // Netzwerk & Exfiltration
+        // Network & exfiltration
         Box::new(rule(
             "net/network-in-package",
-            "Netzwerkzugriff in der package()-Funktion",
+            "Network access in the package() function",
             exfil::network_in_package,
         )),
         Box::new(rule(
             "exfil/env-to-remote",
-            "Senden von Umgebung/Credentials an einen entfernten Host",
+            "Sending environment/credentials to a remote host",
             exfil::env_to_remote,
         )),
     ]
 }
 
 // ---------------------------------------------------------------------------
-// Gemeinsame Hilfsfunktionen für regex- und modellbasierte Regeln
+// Shared helpers for regex- and model-based rules
 // ---------------------------------------------------------------------------
 
-/// Durchsucht jede Zeile aller Skripte (PKGBUILD + Zusatzskripte) mit `re` und
-/// erzeugt pro Treffer einen Fund. Bei Zusatzskripten wird der Skriptname der
-/// Meldung vorangestellt.
+/// Scans every line of all scripts (PKGBUILD + extra scripts) with `re` and
+/// produces one finding per match. For extra scripts the script name is
+/// appended to the message.
 pub(crate) fn scan_regex(
     ctx: &ScanContext,
     re: &Regex,
@@ -160,8 +160,8 @@ pub(crate) fn scan_regex(
     out
 }
 
-/// Liefert alle Zuweisungen, deren Name mit `source` beginnt (inkl.
-/// architekturspezifischer Varianten wie `source_x86_64`).
+/// Returns all assignments whose name starts with `source` (including
+/// architecture-specific variants like `source_x86_64`).
 pub(crate) fn source_assignments<'a>(
     ctx: &'a ScanContext,
 ) -> impl Iterator<Item = &'a crate::parser::Assignment> {
