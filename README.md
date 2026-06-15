@@ -123,6 +123,10 @@ source**. New findings are marked with `[NEW]` in the report.
 
 - **Code execution** — download-and-run (`curl … | sh`), `eval`, obfuscated
   payloads, reverse shells / backdoors.
+- **Obfuscated shell code** — commands hidden with ANSI-C escapes (`$'\x63'` for
+  `c`) or quote-splitting (`"b"'u''n'` for `bun`). aura flags the obfuscation
+  itself and de-obfuscates the line so every other rule still sees the payload
+  (e.g. a disguised `bun add …` in an `.install` hook).
 - **Fetching from package registries** — package managers that pull in
   third-party packages at build/install time (`bun add`, `npm install`,
   `pip install`, `npx`, `go install`, …). Treated as critical inside a root
@@ -144,9 +148,16 @@ aura --list-rules
 
 ## Custom rules
 
-Beyond the built-in catalog you can add your own rules as TOML files. Each
-`[[rule]]` is a regex applied to the scripts; matches become findings just like
-built-in rules.
+Beyond the built-in catalog you can add your own rules as TOML files. A rule
+fires when **any** of its matchers produces a hit; the matcher kinds give a
+user-defined rule the same expressive power as the built-ins (AST command
+inspection, `source[]` variable expansion, de-obfuscation) — they run the exact
+same engine, so any built-in rule can be reproduced in TOML. The complete
+reproduction of the built-in catalog lives in
+[`samples/rules/builtins.toml`](samples/rules/builtins.toml) and doubles as a
+reference.
+
+The simplest rule is a single regex over every line:
 
 ```toml
 # my-rules.toml
@@ -159,14 +170,43 @@ message = "Contacts a known telemetry endpoint"
 description = "..."        # optional, shown by --list-rules
 ```
 
+For more than plain text matching, use explicit `[[rule.match]]` blocks:
+
+```toml
+[[rule]]
+id = "custom/no-sudo"
+severity = "high"
+severity_in_install_hook = "critical"   # optional: escalate when hit in a .install hook
+message = "sudo is invoked in {func}"
+
+[[rule.match]]
+kind = "command"          # text | command | source | checksum | install-hook | obfuscation
+names = ["sudo", "su", "doas"]
+scope = "any"             # any | toplevel | package | build | prepare | check | pkgver
+```
+
+Matcher kinds and their fields:
+
+| kind | purpose | key fields |
+|---|---|---|
+| `text` | regex over script lines | `scope`, `pattern`, `exclude`, `requires`, `deobfuscate`, `strip_comments`, `once_per_script` |
+| `command` | AST command inspection | `names`, `scope`, `arg_pattern`, `arg_exclude`, `args_any_of` |
+| `source` | expanded `source[]` URLs | `url_pattern`, `vcs_unpinned` |
+| `checksum` | `*sums = SKIP` | `requires_downloaded_source` |
+| `install-hook` | substring in `.install` scripts | `contains_any` |
+| `obfuscation` | ANSI-C / quote-split obfuscation, decoded | `scope` |
+
+`message` may contain the placeholders `{script}`, `{cmd}`, `{func}`, `{arg}`,
+`{decoded}`, which are substituted per finding.
+
 ```sh
 aura --rules my-rules.toml ./PKGBUILD     # a file or a directory of *.toml
 ```
 
 Rules are loaded from, in order: every `--rules <PATH>` (repeatable; a file or a
 directory of `*.toml`), the path-separated `$AURA_RULES`, and
-`~/.config/aura/rules.d/*.toml`. A malformed pattern is a hard error (exit `10`)
-rather than being silently skipped.
+`~/.config/aura/rules.d/*.toml`. A malformed pattern or matcher is a hard error
+(exit `10`) rather than being silently skipped.
 
 `scope` controls where the pattern is applied: `all` (PKGBUILD + every install
 script), `pkgbuild`, `install-hook` (`.install` scripts only), or `package-fn`

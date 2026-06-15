@@ -22,7 +22,13 @@ static RUNTIME_INSTALL: LazyLock<Regex> = LazyLock::new(|| {
 
 pub fn runtime_package_install(ctx: &ScanContext) -> Vec<Finding> {
     let mut out = Vec::new();
-    for (script, content) in ctx.all_scripts() {
+    // Scan the originals plus a de-obfuscated pass, so a `bun add` hidden behind
+    // ANSI-C escapes / quote-splitting is still caught (the core obfuscation case).
+    let deobfuscated = super::super::deobfuscate::deobfuscated_scripts(ctx);
+    let scripts = ctx
+        .all_scripts()
+        .chain(deobfuscated.iter().map(|(n, c)| (n.as_str(), c.as_str())));
+    for (script, content) in scripts {
         // A match in the PKGBUILD runs at build time (High); a match in an extra
         // script (`.install` hook) runs as root on (un)installation (Critical).
         let in_install_hook = script != "PKGBUILD";

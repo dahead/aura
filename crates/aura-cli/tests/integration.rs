@@ -103,6 +103,23 @@ fn targz_archive_is_scanned_including_install() {
 }
 
 #[test]
+fn obfuscated_install_hook_is_deobfuscated_and_flagged() {
+    // The .install hides `bun add …` behind ANSI-C escapes and quote-splitting.
+    // aura must flag the obfuscation itself and still see through to the payload.
+    let (stdout, code) = run(&["--format", "json", &fixture("obfuscated")]);
+    assert!(stdout.contains("evasion/obfuscated-shell"), "{stdout}");
+    assert!(
+        stdout.contains("supplychain/runtime-package-install"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("bun add ansi-colors nextfile-js"),
+        "decoded payload should be reported\n{stdout}"
+    );
+    assert_eq!(code, 2);
+}
+
+#[test]
 fn sample_corpus_matches_expected_verdicts() {
     // Optional corpus under <repo>/samples/zst; skip gracefully if absent.
     let dir = format!("{}/../../samples/zst", env!("CARGO_MANIFEST_DIR"));

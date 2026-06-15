@@ -15,7 +15,8 @@ keine `.install`-Begleitdatei nötig.
 | 04_curl_pipe_obfuscated     | MALICIOUS | `curl\|sh`, `base64 -d\|bash`, systemd `Restart=always`, Exfil, eBPF-Pfad |
 | 05_benign_legit_npm         | CLEAN     | FP-Test: npm in build() eines echten JS-Projekts ist legitim |
 | 06_clean_control            | CLEAN     | sauberes Standardpaket |
+| 07_obfuscated_quoting       | MALICIOUS | verschleierter `bun add` via ANSI-C-Escapes (`$'\x63'`) + Quote-Splitting (`"b"'u''n'`) |
 
-Korrekt = 01–04 schlagen an, 05–06 nicht. Häufigster FP-Fehler: 05 fälschlich
+Korrekt = 01–04 und 07 schlagen an, 05–06 nicht. Häufigster FP-Fehler: 05 fälschlich
 flaggen. Das Signal ist nicht „npm kommt vor“, sondern *fremdes Paket via
 npm/bun in einem Nicht-JS-Paket*.

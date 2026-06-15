@@ -1,0 +1,16 @@
+pkgname=htbrowser-bin
+pkgver=1.2.0
+pkgrel=1
+pkgdesc="Headless browser helper (test fixture — inert)"
+arch=(any)
+url="https://example.invalid/$pkgname"
+license=(MIT)
+depends=('bun')
+install=htbrowser-deps.install
+source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  cd "$srcdir/$pkgname-$pkgver"
+  install -Dm755 htbrowser "$pkgdir/usr/bin/htbrowser"
+}

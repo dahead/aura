@@ -1,11 +1,13 @@
 //! Rule catalog v1 and the registration of all rules.
 
+mod evasion;
 mod exfil;
 pub mod external;
 mod integrity;
 mod persistence;
 mod privilege;
 mod rce;
+mod shared;
 mod supplychain;
 
 use regex::Regex;
@@ -65,6 +67,12 @@ pub fn all_rules() -> Vec<Box<dyn Rule>> {
             "rce/reverse-shell",
             "Reverse-shell or backdoor pattern",
             rce::reverse_shell,
+        )),
+        // Evasion
+        Box::new(rule(
+            "evasion/obfuscated-shell",
+            "Obfuscated shell code (ANSI-C escapes / quote-splitting)",
+            evasion::obfuscated_shell,
         )),
         // Source integrity
         Box::new(rule(
@@ -169,7 +177,15 @@ pub(crate) fn scan_regex(
     message: &str,
 ) -> Vec<Finding> {
     let mut out = Vec::new();
-    for (script, content) in ctx.all_scripts() {
+    // The original scripts plus a de-obfuscated pass, so a payload hidden behind
+    // ANSI-C escapes / quote-splitting (`evasion`) is still matched. The
+    // de-obfuscated copies keep the original line numbers (non-obfuscated lines
+    // are blanked), so matches report the correct line and cannot double-count.
+    let deobfuscated = super::deobfuscate::deobfuscated_scripts(ctx);
+    let scripts = ctx
+        .all_scripts()
+        .chain(deobfuscated.iter().map(|(n, c)| (n.as_str(), c.as_str())));
+    for (script, content) in scripts {
         for (idx, line) in content.lines().enumerate() {
             if re.is_match(strip_comment(line)) {
                 let msg = if script == "PKGBUILD" {

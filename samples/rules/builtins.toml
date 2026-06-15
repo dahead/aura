@@ -1,0 +1,218 @@
+# Reproduction of every built-in aura rule using the external rule DSL.
+#
+# This file proves that the external rule engine is expressive enough to cover
+# the full logic of the hardcoded rules (a parity test asserts that scanning
+# with these rules produces the same findings as the built-ins). It also serves
+# as a complete, copy-pasteable reference for writing your own rules.
+#
+# Run it with:  aura --rules samples/rules/builtins.toml ./PKGBUILD
+
+# --- Remote code execution -------------------------------------------------
+
+[[rule]]
+id = "rce/pipe-to-shell"
+description = "Download piped directly into a shell (curl|sh)"
+severity = "critical"
+message = "Downloaded content is piped directly into a shell — executes unverified remote code"
+[[rule.match]]
+kind = "text"
+pattern = '(?:curl|wget|fetch)\b[^|]*\|\s*(?:sudo\s+)?(?:(?:ba|z|da|k|fi)?sh|python[0-9.]*|node|ruby|perl|php)\b'
+
+[[rule]]
+id = "rce/decode-to-shell"
+description = "Decoded/obfuscated data piped into a shell"
+severity = "critical"
+message = "Decoded/obfuscated data is piped directly into a shell"
+[[rule.match]]
+kind = "text"
+pattern = '(?:base64\s+(?:-d|--decode)|xxd\s+-r|openssl\s+enc[^|]*-d)\b[^|]*\|\s*(?:sudo\s+)?(?:ba|z|da|k|fi)?sh\b'
+
+[[rule]]
+id = "rce/reverse-shell"
+description = "Reverse-shell or backdoor pattern"
+severity = "critical"
+message = "Reverse-shell or backdoor pattern detected"
+[[rule.match]]
+kind = "text"
+pattern = '(?:/dev/(?:tcp|udp)/|\bbash\s+-i\b|\bnc\b[^|\n]*\s-e\b|\bncat\b[^|\n]*\s-e\b|\bmkfifo\b[^|\n]*\|\s*(?:nc|ncat)\b|\bsocat\b[^|\n]*exec)'
+
+[[rule]]
+id = "rce/eval"
+description = "Use of eval"
+severity = "high"
+message = "Use of `eval` in {func} — frequently used for obfuscation"
+[[rule.match]]
+kind = "command"
+names = ["eval"]
+scope = "any"
+
+# --- Evasion ----------------------------------------------------------------
+
+[[rule]]
+id = "evasion/obfuscated-shell"
+description = "Obfuscated shell code (ANSI-C escapes / quote-splitting)"
+severity = "high"
+severity_in_install_hook = "critical"
+message = "Obfuscated shell code (ANSI-C escapes / quote-splitting) — decodes to: {decoded}"
+[[rule.match]]
+kind = "obfuscation"
+scope = "all"
+
+# --- Source integrity -------------------------------------------------------
+
+[[rule]]
+id = "integrity/insecure-source-url"
+description = "source[] uses unencrypted http://"
+severity = "medium"
+message = "Source `{arg}` uses an unencrypted connection (MITM risk)"
+[[rule.match]]
+kind = "source"
+url_pattern = '^(http://|git\+http://|ftp://)'
+
+[[rule]]
+id = "integrity/skip-checksum"
+description = "Checksum set to SKIP for a downloaded source"
+severity = "low"
+message = "`{arg}` contains SKIP — the integrity check for a downloaded source is disabled"
+[[rule.match]]
+kind = "checksum"
+requires_downloaded_source = true
+
+[[rule]]
+id = "integrity/unpinned-vcs"
+description = "VCS source without a pinned commit/tag"
+severity = "low"
+message = "VCS source `{arg}` is not pinned to a commit/tag — its content can change"
+[[rule.match]]
+kind = "source"
+vcs_unpinned = true
+
+# --- Privilege & system tampering -------------------------------------------
+
+[[rule]]
+id = "privilege/sudo-in-build"
+description = "sudo/su inside a build function"
+severity = "high"
+message = "`{cmd}` is invoked in {func} — build functions should not request root privileges"
+[[rule.match]]
+kind = "command"
+names = ["sudo", "su", "doas"]
+scope = "any"
+
+[[rule]]
+id = "privilege/write-outside-destdir"
+description = "Write outside of $pkgdir/$srcdir"
+severity = "high"
+message = "`{cmd}` writes in {func} outside of $pkgdir/$srcdir"
+# 1) Write commands with an absolute system path as an argument.
+[[rule.match]]
+kind = "command"
+names = ["install", "cp", "mv", "ln", "dd", "tee", "mkdir", "rmdir", "rm", "touch", "chmod", "chown", "chgrp", "mknod"]
+scope = "any"
+arg_pattern = '^(/(etc|usr|bin|sbin|boot|lib|lib64|opt|root|srv|var|home)(/|$)|~|\$HOME|\$\{HOME)'
+arg_exclude = '\$\{?(pkgdir|srcdir|DESTDIR)'
+# 2) Redirections into system paths (not captured by the AST command model).
+[[rule.match]]
+kind = "text"
+pattern = '''>>?\s*['"]?(/(?:etc|usr|bin|sbin|boot|lib|opt|root|var)/)'''
+
+[[rule]]
+id = "privilege/sensitive-target"
+description = "Tampering with security-critical system files"
+severity = "critical"
+message = "Access to a security-critical system file (possible backdoor/persistence)"
+[[rule.match]]
+kind = "text"
+pattern = '(/etc/sudoers|/etc/shadow|/etc/passwd|authorized_keys|ld\.so\.preload|/etc/cron|\bcrontab\b)'
+exclude = ['\$\{?(pkgdir|srcdir|DESTDIR)']
+deobfuscate = false
+
+[[rule]]
+id = "privilege/setuid"
+description = "Setting the setuid/setgid bit"
+severity = "high"
+message = "`chmod` sets the setuid/setgid bit in {func}"
+[[rule.match]]
+kind = "command"
+names = ["chmod"]
+scope = "any"
+arg_pattern = '^([ugoa]*\+s|[2467][0-7]{3})$'
+
+[[rule]]
+id = "privilege/install-hook"
+description = "Package contains an install hook (runs as root)"
+severity = "low"
+message = "Install hook runs with root privileges on (un)installation — review its content"
+[[rule.match]]
+kind = "install-hook"
+contains_any = ["post_install", "pre_install", "post_upgrade", "pre_upgrade", "post_remove", "pre_remove"]
+
+# --- Persistence ------------------------------------------------------------
+
+[[rule]]
+id = "persistence/systemd-unit"
+description = "Inline auto-restart systemd unit written to a systemd path (persistence)"
+severity = "high"
+message = "An auto-restart systemd unit is written to a systemd path — possible persistence mechanism"
+[[rule.match]]
+kind = "text"
+pattern = '(?i)Restart\s*=\s*(always|on-failure|on-abnormal|on-watchdog)'
+requires = ['systemd/system']
+once_per_script = true
+deobfuscate = false
+strip_comments = false
+
+# --- Supply chain -----------------------------------------------------------
+
+[[rule]]
+id = "supplychain/runtime-package-install"
+description = "Package manager (npm/bun/pip/…) installs packages from the network at build/install time"
+severity = "high"
+severity_in_install_hook = "critical"
+message = "Package manager pulls packages from the network at build/install time — loads and executes unverified third-party code"
+[[rule.match]]
+kind = "text"
+pattern = '\b(?:npm|pnpm|yarn)\s+(?:install|add|i|exec)\b|\bbun\s+(?:add|install|x)\b|\b(?:npx|bunx)\b|\b(?:pip|pip3)\s+install\b|\bpython[0-9.]*\s+-m\s+pip\s+install\b|\bgem\s+install\b|\bcargo\s+install\b|\bgo\s+(?:install|get)\b|\bcomposer\s+(?:require|install|global)\b|\bdeno\s+(?:install|cache)\b'
+
+# --- Network & exfiltration -------------------------------------------------
+
+[[rule]]
+id = "net/network-in-package"
+description = "Network access in the package() function"
+severity = "medium"
+message = "`{cmd}` accesses the network in package() — packaging should not download anything"
+# Direct network tools.
+[[rule.match]]
+kind = "command"
+names = ["curl", "wget", "scp", "rsync", "ftp", "nc", "ncat"]
+scope = "package"
+# VCS tools: only their network-accessing subcommands count (not `git describe`).
+[[rule.match]]
+kind = "command"
+names = ["git"]
+scope = "package"
+args_any_of = ["clone", "fetch", "pull", "push", "remote", "submodule", "ls-remote"]
+[[rule.match]]
+kind = "command"
+names = ["hg"]
+scope = "package"
+args_any_of = ["clone", "pull", "push", "fetch", "incoming", "outgoing"]
+[[rule.match]]
+kind = "command"
+names = ["svn"]
+scope = "package"
+args_any_of = ["checkout", "co", "export", "update", "up", "switch"]
+
+[[rule]]
+id = "exfil/env-to-remote"
+description = "Sending environment/credentials to a remote host"
+severity = "high"
+message = "Environment variables/secrets are sent to a remote host"
+# Environment/secrets piped to a remote host.
+[[rule.match]]
+kind = "text"
+pattern = '(?:\b(?:env|printenv)\b[^|\n]*\||(?:\.ssh/|id_rsa|\.aws/|\.gnupg|\.netrc|/etc/passwd|/etc/shadow)[^|\n]*\|)\s*(?:curl|wget|nc|ncat|ssh|nslookup)\b'
+# curl/wget uploading environment/secrets as data.
+[[rule.match]]
+kind = "text"
+pattern = '\b(?:curl|wget)\b[^\n]*(?:-d|--data(?:-binary|-raw)?|-F|--form|-T|--upload-file)\b[^\n]*(?:\$\(\s*env|\$HOME/\.ssh|/\.ssh/|id_rsa|\$\(\s*cat)'

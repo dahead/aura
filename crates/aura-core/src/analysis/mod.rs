@@ -1,6 +1,7 @@
 //! Analysis engine: runs all rules over a PKGBUILD context and aggregates the
 //! findings.
 
+pub(crate) mod deobfuscate;
 pub mod rule;
 pub mod rules;
 pub mod severity;
