@@ -21,7 +21,7 @@ test-first (failing test proving the bug, then the root-cause fix).
 | `RuleForge` | feature | External user-defined rules from TOML (`--rules`, `$AURA_RULES`, `rules.d/`) | `6fb8082` |
 | `Unmask` | feature | Detect obfuscated shell code (ANSI-C escapes, quote-splitting) and de-obfuscate so existing rules see the payload (`evasion/obfuscated-shell`) | `cfb069d` |
 | `ParityForge` | feature | External rule DSL reaches full parity with the built-ins — `text`/`command`/`source`/`checksum`/`install-hook`/`obfuscation` matchers sharing the same engine; all 17 built-ins reproduced in `samples/rules/builtins.toml`, guarded by a parity test | `cfb069d` |
-| `Reflow` | bugfix | Findings panel no longer widens when an obfuscated snippet contains a long unbreakable line — grid tracks get `min-width: 0` so the snippet scrolls within its column | _pending_ |
+| `Reflow` | bugfix | Findings panel no longer widens when an obfuscated snippet contains a long unbreakable line — grid tracks get `min-width: 0` so the snippet scrolls within its column | `21d5828` |
 
 User-facing docs are in [README.md](README.md) (custom rules, suppression,
 `--fail-on`); contributor notes in [DEVELOPMENT.md](DEVELOPMENT.md).
