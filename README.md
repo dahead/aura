@@ -13,6 +13,10 @@ tampered package can pull in malware, modify system files, or steal data.
 > worth a closer look — not every warning is malicious, and no tool catches
 > every threat. When in doubt, read the PKGBUILD yourself.
 
+[![aura web UI showing a scanned PKGBUILD with annotated findings](docs/screenshot-findings-overview.png)](docs/Screenshots.md)
+
+*The web UI annotates the source line-by-line and explains each finding — [see more screenshots](docs/Screenshots.md).*
+
 ## Installation
 
 You need a [Rust toolchain](https://rustup.rs/) (`cargo`).
