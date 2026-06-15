@@ -19,11 +19,22 @@ test-first (failing test proving the bug, then the root-cause fix).
 | `QuietBanner` | fix | Skip the startup banner for `--list-rules` | `645c15a` |
 | `SubstGuard` | bugfix | `net/network-in-package` only flags network VCS subcommands | `389e41d` |
 | `RuleForge` | feature | External user-defined rules from TOML (`--rules`, `$AURA_RULES`, `rules.d/`) | `6fb8082` |
-| `Unmask` | feature | Detect obfuscated shell code (ANSI-C escapes, quote-splitting) and de-obfuscate so existing rules see the payload (`evasion/obfuscated-shell`) | _pending_ |
-| `ParityForge` | feature | External rule DSL reaches full parity with the built-ins — `text`/`command`/`source`/`checksum`/`install-hook`/`obfuscation` matchers sharing the same engine; all 17 built-ins reproduced in `samples/rules/builtins.toml`, guarded by a parity test | _pending_ |
+| `Unmask` | feature | Detect obfuscated shell code (ANSI-C escapes, quote-splitting) and de-obfuscate so existing rules see the payload (`evasion/obfuscated-shell`) | `cfb069d` |
+| `ParityForge` | feature | External rule DSL reaches full parity with the built-ins — `text`/`command`/`source`/`checksum`/`install-hook`/`obfuscation` matchers sharing the same engine; all 17 built-ins reproduced in `samples/rules/builtins.toml`, guarded by a parity test | `cfb069d` |
+| `Reflow` | bugfix | Findings panel no longer widens when an obfuscated snippet contains a long unbreakable line — grid tracks get `min-width: 0` so the snippet scrolls within its column | _pending_ |
 
 User-facing docs are in [README.md](README.md) (custom rules, suppression,
 `--fail-on`); contributor notes in [DEVELOPMENT.md](DEVELOPMENT.md).
+
+---
+
+## Backlog (scheduled)
+
+- `Prebuilt` — release scripts that produce static Linux binaries to publish on
+  Codeberg (Releases / git), so users can run `aura` without installing Rust or
+  Cargo and compiling from source. Target a portable build (e.g. musl static
+  linking for `x86_64-unknown-linux-musl`), checksums, and a short install note
+  in the README.
 
 ---
 

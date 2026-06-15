@@ -62,6 +62,9 @@ button:disabled { opacity: .6; cursor: default; }
 .toolbar select { padding: .3rem .5rem; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: inherit; }
 
 .layout { display: grid; grid-template-columns: 1.3fr 1fr; gap: 1rem; align-items: start; }
+/* Let grid tracks shrink below their content's intrinsic width so long,
+   unbreakable lines (e.g. obfuscated snippets) scroll instead of widening the column. */
+.layout > * { min-width: 0; }
 @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
 
 .source { padding: 0; overflow: hidden; }
