@@ -19,6 +19,25 @@ tampered package can pull in malware, modify system files, or steal data.
 
 ## Installation
 
+### Prebuilt binary (no Rust needed)
+
+Grab a static Linux build from [Codeberg Releases](https://codeberg.org/dahead/aura/releases).
+It is a self-contained musl binary that runs on any x86_64 Linux regardless of
+distro or glibc version.
+
+```sh
+# Download the tarball and the checksum file for your release, then:
+sha256sum -c SHA256SUMS                       # verify the download
+tar -xzf aura-v*-x86_64-unknown-linux-musl.tar.gz
+cd aura-v*-x86_64-unknown-linux-musl
+install -Dm755 aura ~/.local/bin/aura         # CLI scanner
+install -Dm755 aura-web ~/.local/bin/aura-web # optional web UI server
+```
+
+(Maintainers produce these with `scripts/release.sh`.)
+
+### From source
+
 You need a [Rust toolchain](https://rustup.rs/) (`cargo`).
 
 ```sh
