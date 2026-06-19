@@ -22,6 +22,7 @@ test-first (failing test proving the bug, then the root-cause fix).
 | `Unmask` | feature | Detect obfuscated shell code (ANSI-C escapes, quote-splitting) and de-obfuscate so existing rules see the payload (`evasion/obfuscated-shell`) | `cfb069d` |
 | `ParityForge` | feature | External rule DSL reaches full parity with the built-ins — `text`/`command`/`source`/`checksum`/`install-hook`/`obfuscation` matchers sharing the same engine; all 17 built-ins reproduced in `samples/rules/builtins.toml`, guarded by a parity test | `cfb069d` |
 | `Reflow` | bugfix | Findings panel no longer widens when an obfuscated snippet contains a long unbreakable line — grid tracks get `min-width: 0` so the snippet scrolls within its column | `21d5828` |
+| `Prebuilt` | feature | `scripts/release.sh` builds fully static x86_64 musl binaries (`aura` + `aura-web`) via `cargo-zigbuild`, packs a tarball + `SHA256SUMS` into `dist/` for Codeberg Releases; README documents prebuilt-binary install | `9712e1e` |
 
 User-facing docs are in [README.md](README.md) (custom rules, suppression,
 `--fail-on`); contributor notes in [DEVELOPMENT.md](DEVELOPMENT.md).
@@ -30,11 +31,7 @@ User-facing docs are in [README.md](README.md) (custom rules, suppression,
 
 ## Backlog (scheduled)
 
-- `Prebuilt` — release scripts that produce static Linux binaries to publish on
-  Codeberg (Releases / git), so users can run `aura` without installing Rust or
-  Cargo and compiling from source. Target a portable build (e.g. musl static
-  linking for `x86_64-unknown-linux-musl`), checksums, and a short install note
-  in the README.
+_Empty — next item will be scheduled here._
 
 ---
 
